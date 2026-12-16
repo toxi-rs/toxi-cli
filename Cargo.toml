@@ -19,12 +19,12 @@ clap = { version = "4.5.31", features = ["derive"] }
 bytes = "1.10.0"
 http-body-util = "0.1.3"
 hyper = "1.6.0"
-toxi-core = { version = "3" }
-toxi-middleware = { version = "3" }
-toxi-db = { version = "3" }
-toxi-config = { version = "3" }
-toxi-queue = { version = "3" }
-toxi-auth = { version = "3" }
+toxi-core = { version = "3", path = "../toxi-core" }
+toxi-middleware = { version = "3", path = "../toxi-middleware" }
+toxi-db = { version = "3", path = "../toxi-db" }
+toxi-config = { version = "3", path = "../toxi-config" }
+toxi-queue = { version = "3", path = "../toxi-queue" }
+toxi-auth = { version = "3", path = "../toxi-auth" }
 # template/cache/realtime/mail/storage/macros/utils/openapi/graphql/plugin were
 # removed: the CLI never imports them, they only show up in scaffold template
 # strings in commands/new.rs and commands/run.rs. Keeping them made every CLI
@@ -48,10 +48,3 @@ nix = { version = "0.29", features = ["signal"] }
 
 [dev-dependencies]
 tempfile = "3.13"
-
-# toxi-db 3.2 (SQL dialect translation + rustls) is not on crates.io yet.
-# Until it is published this keeps the CLI, and the release binaries, on the
-# version the framework actually needs.
-[patch.crates-io]
-toxi-db = { git = "https://github.com/toxi-rs/toxi-db", branch = "main" }
-toxi-auth = { git = "https://github.com/toxi-rs/toxi-auth", branch = "main" }

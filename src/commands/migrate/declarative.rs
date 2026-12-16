@@ -201,7 +201,7 @@ pub async fn make_migrations(name: Option<String>, dry_run: bool) -> Result<(), 
             // Table doesn't exist, create it
             println!("  🆕 Detected new table: {}", model.name);
             up_sql.push_str(&model.to_create_sql(db_type));
-            up_sql.push_str("\n");
+            up_sql.push('\n');
             down_sql.push_str(&format!("DROP TABLE {};\n", model.name));
         }
     }

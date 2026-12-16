@@ -48,7 +48,7 @@ pub fn run_file(file: &str, extra_deps: Option<&str>) -> Result<(), Box<dyn std:
         return Err(format!("File not found: {}", file).into());
     }
 
-    if !file_path.extension().map_or(false, |ext| ext == "rs") {
+    if !file_path.extension().is_some_and(|ext| ext == "rs") {
         return Err("File must be a .rs file".into());
     }
 
@@ -86,7 +86,7 @@ fn run_in_project(
     let is_already_in_bin = fs::canonicalize(file_path)
         .ok()
         .zip(fs::canonicalize(&target_path).ok())
-        .map_or(false, |(a, b)| a == b);
+        .is_some_and(|(a, b)| a == b);
 
     let cleanup_required = if is_already_in_bin {
         false
