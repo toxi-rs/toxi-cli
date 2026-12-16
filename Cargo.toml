@@ -37,7 +37,7 @@ notify = "6.1.1"
 syn = { version = "2.0.117", features = ["full", "extra-traits"] }
 quote = "1.0.45"
 proc-macro2 = "1.0.106"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset", "http2"] }
 dotenv = "0.15"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -45,3 +45,10 @@ nix = { version = "0.29", features = ["signal"] }
 
 [dev-dependencies]
 tempfile = "3.13"
+
+# toxi-db 3.2 (SQL dialect translation + rustls) is not on crates.io yet.
+# Until it is published this keeps the CLI, and the release binaries, on the
+# version the framework actually needs.
+[patch.crates-io]
+toxi-db = { git = "https://github.com/toxi-rs/toxi-db", branch = "main" }
+toxi-auth = { git = "https://github.com/toxi-rs/toxi-auth", branch = "main" }
