@@ -1,5 +1,7 @@
 use colored::*;
+#[cfg(unix)]
 use nix::sys::signal::{kill, Signal};
+#[cfg(unix)]
 use nix::unistd::Pid;
 use notify::{event::ModifyKind, Event, RecursiveMode, Watcher};
 use std::io::{BufRead, BufReader};
@@ -374,11 +376,14 @@ fn default_watch_paths(project_root: &Path) -> Vec<PathBuf> {
 fn graceful_stop(child_lock: &Arc<Mutex<Option<Child>>>) {
     let mut lock = child_lock.lock().unwrap();
     if let Some(ref mut child) = *lock {
-        let pid = child.id();
-
         // SIGTERM first so in-flight requests finish.
         // Toxi servers take up to 3s to drain, so wait 5s before killing.
-        let _ = kill(Pid::from_raw(pid as i32), Signal::SIGTERM);
+        // Windows has no SIGTERM, so there it goes straight to the kill below.
+        #[cfg(unix)]
+        {
+            let pid = child.id();
+            let _ = kill(Pid::from_raw(pid as i32), Signal::SIGTERM);
+        }
 
         // Wait up to 5s for graceful shutdown
         let deadline = Instant::now() + Duration::from_secs(5);
