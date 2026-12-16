@@ -20,6 +20,9 @@ jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    # A runner image this account cannot allocate should fail the job, not sit
+    # in the queue holding up the publish.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -35,9 +38,9 @@ jobs:
             os: ubuntu-22.04-arm
             musl: true
           - target: x86_64-apple-darwin
-            os: macos-13
+            os: macos-15-intel
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
           - target: x86_64-pc-windows-msvc
             os: windows-2022
             ext: .exe
