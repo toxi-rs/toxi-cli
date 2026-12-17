@@ -3046,6 +3046,7 @@ dependencies = [
  "cookie",
  "futures-util",
  "http 1.4.0",
+ "http-body",
  "http-body-util",
  "hyper",
  "hyper-tungstenite",
@@ -3086,6 +3087,8 @@ dependencies = [
 [[package]]
 name = "toxi-macros"
 version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff112a183be926e8b9e8c1e3f0ed1721fc08cbf234a1e1dd8e357b74b67163cb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3099,6 +3102,7 @@ dependencies = [
  "base64",
  "bytes",
  "chrono",
+ "flate2",
  "http 1.4.0",
  "http-body-util",
  "hyper",
@@ -3135,6 +3139,8 @@ dependencies = [
 [[package]]
 name = "toxi-utils"
 version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c5096d255bc982271bae6ac8ecd2f026289b55451dccd26d14ca22d10dcd5735"
 dependencies = [
  "base64",
  "chrono",

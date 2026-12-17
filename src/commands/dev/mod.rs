@@ -114,10 +114,26 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
     // compilation errors while the watcher remains active and the server
     // starts upon the first successful rebuild.
     let child_process: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
-    if build_project(&project_root, &bin_name)? {
-        start_binary(&child_process, &binary_path, &options.run)?;
-    } else {
-        output::error("Initial build failed; watching for fixes. The server will start once the build succeeds.");
+    // Nothing here may end the watcher. A build that does not compile, a
+    // cargo that is not on PATH, a binary that will not start - all of them
+    // are things the user is about to fix in an editor, and the watcher has
+    // to be alive to notice when they do.
+    match build_project(&project_root, &bin_name) {
+        Ok(true) => {
+            if let Err(err) = start_binary(&child_process, &binary_path, &options.run) {
+                output::error(&format!(
+                    "Built, but the server would not start ({err}); watching for changes."
+                ));
+            }
+        }
+        Ok(false) => {
+            output::error("Initial build failed; watching for fixes. The server will start once the build succeeds.");
+        }
+        Err(err) => {
+            output::error(&format!(
+                "Could not run cargo ({err}); watching for changes."
+            ));
+        }
     }
 
     let watch_paths = if options.watch.is_empty() {
@@ -156,7 +172,7 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
                 if should_reload(&event, &ignore_patterns) {
                     let now = Instant::now();
                     if now.duration_since(last_restart) > debounce_duration {
-                        *should_rebuild.lock().unwrap() = true;
+                        *should_rebuild.lock().unwrap_or_else(|e| e.into_inner()) = true;
                         last_restart = now;
                     }
                 }
@@ -172,7 +188,7 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
         // The slot is cleared so the next successful build starts a fresh
         // process rather than attempting a graceful swap with a dead child.
         {
-            let mut guard = child_process.lock().unwrap();
+            let mut guard = child_process.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(ref mut child) = *guard {
                 match child.try_wait() {
                     Ok(Some(status)) => {
@@ -197,12 +213,12 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
         }
 
         // Try to rebuild if requested and not already building
-        let rebuild_requested = *should_rebuild.lock().unwrap();
-        let already_building = *build_in_progress.lock().unwrap();
+        let rebuild_requested = *should_rebuild.lock().unwrap_or_else(|e| e.into_inner());
+        let already_building = *build_in_progress.lock().unwrap_or_else(|e| e.into_inner());
 
         if rebuild_requested && !already_building {
-            *should_rebuild.lock().unwrap() = false;
-            *build_in_progress.lock().unwrap() = true;
+            *should_rebuild.lock().unwrap_or_else(|e| e.into_inner()) = false;
+            *build_in_progress.lock().unwrap_or_else(|e| e.into_inner()) = true;
 
             println!("\n{}", "Changes detected, rebuilding...".yellow());
 
@@ -221,7 +237,7 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
                     // build failure or a server crash, the fresh binary is
                     // started directly. Otherwise a graceful swap is
                     // performed through SIGTERM with a wait before restart.
-                    let had_server = child_lock.lock().unwrap().is_some();
+                    let had_server = child_lock.lock().unwrap_or_else(|e| e.into_inner()).is_some();
                     graceful_stop(&child_lock);
                     match start_binary(&child_lock, &bpath, &run_opts) {
                         Ok(()) => {
@@ -238,7 +254,7 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
                             );
                         }
                     }
-                } else if child_lock.lock().unwrap().is_some() {
+                } else if child_lock.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
                     println!(
                         "{}",
                         "Build failed, old server is still running.".yellow()
@@ -249,7 +265,7 @@ pub fn start_dev_server(options: DevOptions) -> Result<(), Box<dyn std::error::E
                         "Build failed; no server is running. Fix the errors and save to retry.".yellow()
                     );
                 }
-                *build_flag.lock().unwrap() = false;
+                *build_flag.lock().unwrap_or_else(|e| e.into_inner()) = false;
             });
         }
     }

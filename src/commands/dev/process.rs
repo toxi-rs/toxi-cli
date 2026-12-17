@@ -54,7 +54,7 @@ pub(super) fn start_binary(
         .stderr(Stdio::inherit())
         .stdin(Stdio::inherit())
         .spawn()?;
-    *child_lock.lock().unwrap() = Some(child);
+    *child_lock.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
     Ok(())
 }
 
@@ -134,7 +134,7 @@ pub(super) fn default_watch_paths(project_root: &Path) -> Vec<PathBuf> {
 
 /// Gracefully stop a running process with SIGTERM, then SIGKILL if needed.
 pub(super) fn graceful_stop(child_lock: &Arc<Mutex<Option<Child>>>) {
-    let mut lock = child_lock.lock().unwrap();
+    let mut lock = child_lock.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(ref mut child) = *lock {
         // SIGTERM first so in-flight requests finish.
         // Toxi servers take up to 3s to drain, so wait 5s before killing.
