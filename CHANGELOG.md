@@ -6,6 +6,11 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
+## 3.2.0 - 2026-12-17
+
+- `toxi dev` survives a failed build. A panic in any dev thread poisoned the mutex guarding the child process and took the watcher down with it, usually while the user was fixing a compile error.
+- The four oversized files are split; the largest is now 436 lines. Generated output is byte-identical to before.
+
 ## [3.1.3] - 2026-09-28
 
 ### Fixed
