@@ -69,7 +69,7 @@ app = "PROJECT_NAME"
 cargo build --release
 scp target/release/PROJECT_NAME user@host:/opt/PROJECT_NAME/server
 
-# On the VPS — create a systemd service
+# On the VPS, create a systemd service
 cat > /etc/systemd/system/PROJECT_NAME.service << 'EOF'
 [Unit]
 Description=PROJECT_NAME Toxi server
