@@ -48,15 +48,3 @@ nix = { version = "0.29", features = ["signal"] }
 
 [dev-dependencies]
 tempfile = "3.13"
-
-# Local development builds against the tree, not the registry. A patch
-# section only applies when this crate is the root being built, so it does
-# not follow the crate into anyone else's build - unlike a path on the
-# dependency itself, which makes the crate unusable as a git dependency.
-[patch.crates-io]
-toxi-auth = { path = "../toxi-auth" }
-toxi-config = { path = "../toxi-config" }
-toxi-core = { path = "../toxi-core" }
-toxi-db = { path = "../toxi-db" }
-toxi-middleware = { path = "../toxi-middleware" }
-toxi-queue = { path = "../toxi-queue" }
