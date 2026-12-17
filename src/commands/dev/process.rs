@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 /// progress remains visible in realtime while the watcher remains active.
 pub(super) fn build_project(project_root: &Path, bin_name: &str) -> Result<bool, Box<dyn std::error::Error>> {
     let mut cmd = Command::new("cargo");
+    crate::build_env::tune(&mut cmd);
     cmd.arg("build")
         .arg("--bin")
         .arg(bin_name)
@@ -168,6 +169,7 @@ pub(super) fn graceful_stop(child_lock: &Arc<Mutex<Option<Child>>>) {
 /// Spawn `cargo run` (used by `serve` / `run_project_once`).
 pub(super) fn spawn_cargo_run(release: bool, options: &RunOptions) -> std::io::Result<Child> {
     let mut command = Command::new("cargo");
+    crate::build_env::tune(&mut command);
     command.arg("run");
     if release {
         command.arg("--release");

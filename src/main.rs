@@ -1,5 +1,6 @@
 use clap::Parser;
 
+mod build_env;
 mod cli;
 mod commands;
 mod dispatch;

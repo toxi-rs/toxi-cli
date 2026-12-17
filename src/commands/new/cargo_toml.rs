@@ -5,9 +5,10 @@ use std::fs;
 use std::path::Path;
 
 pub(super) fn create_cargo_toml(path: &Path, name: &str, p_type: ProjectType) -> std::io::Result<()> {
-    // Dependency version for consumer projects — always points to the latest
-    // published release on crates.io, not the CLI's own version.
-    const TOXI_VERSION: &str = "3.1.0";
+    // A caret requirement, so a generated project picks up whatever 3.x is
+    // published. Pinning an exact version here means the template breaks the
+    // moment the CLI is ahead of crates.io, which it usually is.
+    const TOXI_VERSION: &str = "3";
     let (features_comment, features_list, extra_deps) = match p_type {
         ProjectType::Fullstack => (
             "full — everything included",
@@ -53,6 +54,33 @@ serde_json = "1"{extra_deps}
 
 [dev-dependencies]
 toxi-testing = "{TOXI_VERSION}"
+
+# Debug info is most of what a debug build spends its time, memory and disk
+# on, and line tables are enough for a readable backtrace.
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+# Dependencies are built once and then left alone, so optimising them costs
+# the first build and pays back on every run after it.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# Balanced: thin LTO gets most of the speed of fat LTO for a fraction of the
+# memory, and leaving codegen-units alone keeps the build parallel.
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "debuginfo"
+
+# The one you ship. Slower to build and hungry for memory - one codegen unit
+# means one thread - so it is a separate profile rather than the default.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
 "#,
         name = name,
         TOXI_VERSION = TOXI_VERSION,
