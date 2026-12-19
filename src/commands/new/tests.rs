@@ -27,36 +27,38 @@ fn workspace_root() -> PathBuf {
 
 fn patch_section() -> String {
     let root = workspace_root();
-    let crates = [
-        "toxi",
-        "toxi-testing",
-        "toxi-core",
-        "toxi-config",
-        "toxi-middleware",
-        "toxi-db",
-        "toxi-auth",
-        "toxi-queue",
-        "toxi-cache",
-        "toxi-realtime",
-        "toxi-template",
-        "toxi-mail",
-        "toxi-storage",
-        "toxi-macros",
-        "toxi-utils",
-        "toxi-openapi",
-        "toxi-graphql",
-        "toxi-plugin",
-        "toxi-security",
+    // package name, then the directory it lives in. The facade is the one
+    // place those differ: the package is toxi, the directory is toxi-facade.
+    let crates: [(&str, &str); 19] = [
+        ("toxi", "toxi-facade"),
+        ("toxi-testing", "toxi-testing"),
+        ("toxi-core", "toxi-core"),
+        ("toxi-config", "toxi-config"),
+        ("toxi-middleware", "toxi-middleware"),
+        ("toxi-db", "toxi-db"),
+        ("toxi-auth", "toxi-auth"),
+        ("toxi-queue", "toxi-queue"),
+        ("toxi-cache", "toxi-cache"),
+        ("toxi-realtime", "toxi-realtime"),
+        ("toxi-template", "toxi-template"),
+        ("toxi-mail", "toxi-mail"),
+        ("toxi-storage", "toxi-storage"),
+        ("toxi-macros", "toxi-macros"),
+        ("toxi-utils", "toxi-utils"),
+        ("toxi-openapi", "toxi-openapi"),
+        ("toxi-graphql", "toxi-graphql"),
+        ("toxi-plugin", "toxi-plugin"),
+        ("toxi-security", "toxi-security"),
     ];
     let mut section = String::from("\n[patch.crates-io]\n");
-    for krate in &crates {
+    for (krate, dir) in &crates {
         // Split-repo checkouts have no sibling crate dirs; only patch
         // crates present on disk so generated projects fall back to
         // published crates.io versions elsewhere.
-        if !root.join(krate).join("Cargo.toml").exists() {
+        if !root.join(dir).join("Cargo.toml").exists() {
             continue;
         }
-        let path = root.join(krate).display().to_string();
+        let path = root.join(dir).display().to_string();
         section.push_str(&format!("{krate} = {{ path = \"{path}\" }}\n"));
     }
     section
