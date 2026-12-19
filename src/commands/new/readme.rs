@@ -96,7 +96,7 @@ cargo install toxi-cli
 
 ## Deployment
 
-Deploy anywhere — containers, serverless, or bare metal.
+Deploy anywhere, containers, serverless, or bare metal.
 
 | Target                  | Quick Command / Guide              |
 |-------------------------|-------------------------------------|

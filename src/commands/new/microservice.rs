@@ -1,4 +1,4 @@
-//! Microservice boilerplate — handlers, events, queues, core.
+//! Microservice boilerplate, handlers, events, queues, core.
 
 use std::fs;
 use std::path::Path;
@@ -37,14 +37,14 @@ pub async fn status(_req: Request) -> Result<Response> {
 "#,
     )?;
 
-    // ── src/core/mod.rs — domain logic ────────────────────────────────
+    // ── src/core/mod.rs, domain logic ────────────────────────────────
     fs::write(
         path.join("src/core/mod.rs"),
         r#"// Domain types and business logic shared across handlers and events.
 "#,
     )?;
 
-    // ── src/events/mod.rs — message publishing / subscribing ──────────
+    // ── src/events/mod.rs, message publishing / subscribing ──────────
     fs::write(
         path.join("src/events/mod.rs"),
         r#"// Event publishers and subscribers for async messaging.
@@ -55,7 +55,7 @@ pub async fn status(_req: Request) -> Result<Response> {
 "#,
     )?;
 
-    // ── src/queues/mod.rs — message queue consumers ───────────────────
+    // ── src/queues/mod.rs, message queue consumers ───────────────────
     fs::write(
         path.join("src/queues/mod.rs"),
         r#"use tracing::info;
@@ -76,7 +76,7 @@ pub async fn register() {
 "#,
     )?;
 
-    // ── src/models/mod.rs — data / domain models ──────────────────────
+    // ── src/models/mod.rs, data / domain models ──────────────────────
     fs::write(
         path.join("src/models/mod.rs"),
         r#"// Data models and ORM structs.
@@ -84,7 +84,7 @@ pub async fn register() {
 "#,
     )?;
 
-    // ── src/config/mod.rs — service config ────────────────────────────
+    // ── src/config/mod.rs, service config ────────────────────────────
     fs::write(
         path.join("src/config/mod.rs"),
         r#"// Microservice-specific configuration.

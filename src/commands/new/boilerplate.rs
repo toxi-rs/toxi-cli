@@ -51,7 +51,7 @@ pub(super) fn create_boilerplate(path: &Path, name: &str, p_type: ProjectType) -
         fs::write(path.join(file_path), content)?;
     }
 
-    // Routes — register all HTTP handlers here.
+    // Routes, register all HTTP handlers here.
     let routes_content = match p_type {
         ProjectType::Fullstack => {
             r#"// Route registration.
@@ -66,7 +66,7 @@ pub(super) fn create_boilerplate(path: &Path, name: &str, p_type: ProjectType) -
 //
 //   If you prefer the manual per-request approach (no state), just
 //   drop the `router.with_state(...)` call and create a TemplateEngine
-//   directly inside each handler — both patterns work.
+//   directly inside each handler, both patterns work.
 
 use toxi::prelude::*;
 use toxi::template::{Context, TemplateContext};
@@ -75,7 +75,7 @@ use std::sync::Arc;
 /// Register all application routes on the router.
 pub fn register(router: &mut Router) {
     // Share template directory config via type-safe State extractor.
-    // The engine is created per-call — zero global lifecycle coupling.
+    // The engine is created per-call, zero global lifecycle coupling.
     let templates = Arc::new(TemplateContext::new("templates"));
     router.with_state(templates);
 
@@ -91,7 +91,7 @@ async fn index(templates: State<Arc<TemplateContext>>) -> Result<Response> {
     let mut context = Context::new();
     context.set("name", "Toxi");
 
-    // State is a tuple struct — deref with `.0` to access the inner TemplateContext
+    // State is a tuple struct, deref with `.0` to access the inner TemplateContext
     let body = templates.0
         .render("index.html", &context)
         .map_err(|e| Error::InternalServerError(e.to_string()))?;
@@ -168,7 +168,7 @@ body {
     border-radius: 12px;
 }
 
-/* Logo sizing — adjust width/height to taste. */
+/* Logo sizing, adjust width/height to taste. */
 .logo {
     width: 200px;
     height: auto;
@@ -210,7 +210,7 @@ console.log('Toxi app loaded');
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hello, Toxi</title>
 
-  <!-- Favicon — the Toxi logo from public/images/.
+  <!-- Favicon, the Toxi logo from public/images/.
        Delete this line or point it to your own icon. -->
   <link rel="icon" type="image/svg+xml" href="/images/toxi.svg">
 
@@ -219,7 +219,7 @@ console.log('Toxi app loaded');
 </head>
 <body>
   <div class="container">
-    <!-- Logo — served from public/images/toxi.svg.
+    <!-- Logo, served from public/images/toxi.svg.
          Remove this <img> or replace the src with your own logo. -->
     <img class="logo" src="/images/toxi.svg" alt="Toxi logo">
 

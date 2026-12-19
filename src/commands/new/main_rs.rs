@@ -10,7 +10,7 @@ pub(super) fn create_main_rs(path: &Path, p_type: ProjectType) -> std::io::Resul
             r#"// Application entry point.
 //
 // This loads configuration, registers routes, applies middleware,
-// and starts the HTTP server — in that order.
+// and starts the HTTP server, in that order.
 //
 // ── Boot sequence ─────────────────────────────────────────────────────
 //   Config  ──>  Router  ──>  Middleware  ──>  Server
@@ -166,9 +166,9 @@ async fn main() -> Result<()> {
 "#
         }
         ProjectType::Serverless => {
-            r#"// Toxi Serverless Function — entry point.
+            r#"// Toxi Serverless Function, entry point.
 //
-// Handlers live in src/handlers/ — each file can be independently deployed.
+// Handlers live in src/handlers/, each file can be independently deployed.
 // main() is for local development only; production uses TOXI_SERVERLESS=1
 // and a cloud runtime adapter (Lambda custom runtime, etc.).
 //
@@ -195,7 +195,7 @@ async fn main() -> Result<()> {
     // Production mode: the cloud runtime adapter is expected to invoke
     // handlers::api::handle or other handler fns directly. We just block.
     if std::env::var("TOXI_SERVERLESS").is_ok() {
-        info!("Serverless function initialised — waiting for runtime adapter");
+        info!("Serverless function initialised, waiting for runtime adapter");
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
         }

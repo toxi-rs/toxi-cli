@@ -49,9 +49,9 @@ This guide covers deployment options for the {name} Toxi project.
 | `SERVER_HOST` | Bind address | `127.0.0.1` |
 | `SERVER_PORT` | Port to listen on | `8080` |
 | `TOXI_ENV` | Environment name | `development` |
-| `DATABASE_URL` | Database connection string | — |
-| `JWT_SECRET` | JWT signing secret | — |
-| `REDIS_URL` | Redis connection string | — |
+| `DATABASE_URL` | Database connection string |, |
+| `JWT_SECRET` | JWT signing secret |, |
+| `REDIS_URL` | Redis connection string |, |
 
 ## Health Check
 
@@ -67,10 +67,10 @@ set `TOXI_LOG_FORMAT=json`.
 
 - [ ] Set `TOXI_ENV=production`
 - [ ] Generate a strong `JWT_SECRET`
-- [ ] Use a managed database (RDS, Cloud SQL, etc.) — not SQLite in production
+- [ ] Use a managed database (RDS, Cloud SQL, etc.): not SQLite in production
 - [ ] Enable HTTPS via your platform's load balancer or reverse proxy
 - [ ] Set up a monitoring/alerting solution
-- [ ] Configure database connection pooling (max 10–20 connections per instance)
+- [ ] Configure database connection pooling (max 10 to 20 connections per instance)
 "#,
         name = name,
         build_section = build_section,

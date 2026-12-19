@@ -8,26 +8,26 @@ pub(super) fn create_config_toml(path: &Path, p_type: ProjectType) -> std::io::R
     let mut content = String::from(
         r#"# Toxi Configuration
 #
-# Environment Variables — three strategies (all produce the same env::var() results):
+# Environment Variables, three strategies (all produce the same env::var() results):
 #
-# 1. [env] flat table — keys map directly to env vars:
+# 1. [env] flat table, keys map directly to env vars:
 #        [env]
 #        DATABASE_URL = "postgres://..."
 #        API_KEY = "secret"
 #
-# 2. Namespaced tables — table name becomes an UPPERCASE prefix:
+# 2. Namespaced tables, table name becomes an UPPERCASE prefix:
 #        [google]
 #        client_id = "abc"        -> GOOGLE_CLIENT_ID
 #        client_secret = "xyz"    -> GOOGLE_CLIENT_SECRET
 #
-# 3. Nested tables — flattened recursively:
+# 3. Nested tables, flattened recursively:
 #        [google.oauth]
 #        client_id = "abc"        -> GOOGLE_OAUTH_CLIENT_ID
 #
 # .env files also work and take priority over toxi.toml values.
 # Real OS environment variables always take highest priority.
 #
-# All strategies are interchangeable — use whichever fits best.
+# All strategies are interchangeable, use whichever fits best.
 
 [server]
 host = "127.0.0.1"

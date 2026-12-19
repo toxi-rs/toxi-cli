@@ -1,4 +1,4 @@
-//! `toxi make` — code generators for models, routes, controllers and friends.
+//! `toxi make`: code generators for models, routes, controllers and friends.
 
 mod generators;
 mod naming;

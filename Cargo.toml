@@ -1,6 +1,6 @@
 [package]
 name = "toxi-cli"
-version = "3.2.1"
+version = "4.0.0"
 edition = "2021"
 authors = ["Meshack Bahati Ouma <bahatikylemeshack@gmail.com>"]
 description = "CLI tool for the Toxi web framework"
@@ -21,12 +21,12 @@ clap = { version = "4.5.31", features = ["derive"] }
 bytes = "1.10.0"
 http-body-util = "0.1.3"
 hyper = "1.6.0"
-toxi-core = { version = "3" }
-toxi-middleware = { version = "3" }
-toxi-db = { version = "3" }
-toxi-config = { version = "3" }
-toxi-queue = { version = "3" }
-toxi-auth = { version = "3" }
+toxi-core = { version = "4" }
+toxi-middleware = { version = "4" }
+toxi-db = { version = "4" }
+toxi-config = { version = "4" }
+toxi-queue = { version = "4" }
+toxi-auth = { version = "4" }
 # template/cache/realtime/mail/storage/macros/utils/openapi/graphql/plugin were
 # removed: the CLI never imports them, they only show up in scaffold template
 # strings in commands/new.rs and commands/run.rs. Keeping them made every CLI

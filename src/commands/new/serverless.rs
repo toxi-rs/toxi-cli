@@ -1,4 +1,4 @@
-//! Serverless boilerplate — handlers, core, infra-as-code, env configs.
+//! Serverless boilerplate, handlers, core, infra-as-code, env configs.
 
 use std::fs;
 use std::path::Path;
@@ -15,12 +15,12 @@ pub mod cron;
 "#,
     )?;
 
-    // ── src/handlers/api.rs — HTTP request handler ────────────────────
+    // ── src/handlers/api.rs, HTTP request handler ────────────────────
     fs::write(
         path.join("src/handlers/api.rs"),
         r#"use toxi::prelude::*;
 
-/// HTTP API handler — deploy as Lambda Function URL, API Gateway, etc.
+/// HTTP API handler, deploy as Lambda Function URL, API Gateway, etc.
 /// Accessible locally at GET /api/hello
 pub async fn handle(_req: Request) -> Result<Response> {
     Ok(Response::json_val(json!({
@@ -31,7 +31,7 @@ pub async fn handle(_req: Request) -> Result<Response> {
 "#,
     )?;
 
-    // ── src/handlers/event.rs — Event-driven handler ──────────────────
+    // ── src/handlers/event.rs, Event-driven handler ──────────────────
     fs::write(
         path.join("src/handlers/event.rs"),
         r#"use serde::{Deserialize, Serialize};
@@ -44,7 +44,7 @@ pub struct OrderCreated {
     pub currency: String,
 }
 
-/// Event handler — triggered asynchronously by a message bus.
+/// Event handler, triggered asynchronously by a message bus.
 /// In production this is invoked by a Lambda event-source mapping.
 pub async fn handle_event(event: OrderCreated) -> Result<(), String> {
     tracing::info!(
@@ -58,10 +58,10 @@ pub async fn handle_event(event: OrderCreated) -> Result<(), String> {
 "#,
     )?;
 
-    // ── src/handlers/cron.rs — Scheduled / CRON handler ───────────────
+    // ── src/handlers/cron.rs, Scheduled / CRON handler ───────────────
     fs::write(
         path.join("src/handlers/cron.rs"),
-        r#"/// Scheduled task handler — triggered by EventBridge Scheduler / cron().
+        r#"/// Scheduled task handler, triggered by EventBridge Scheduler / cron().
 /// In production each cron expression maps to its own Lambda invocation.
 pub async fn handle_scheduled() -> Result<(), String> {
     tracing::info!("Scheduled task running");
@@ -70,7 +70,7 @@ pub async fn handle_scheduled() -> Result<(), String> {
 "#,
     )?;
 
-    // ── src/core/mod.rs — shared domain logic ─────────────────────────
+    // ── src/core/mod.rs, shared domain logic ─────────────────────────
     fs::write(
         path.join("src/core/mod.rs"),
         r#"// Shared business logic, domain types, and helpers.
@@ -95,7 +95,7 @@ impl Default for HealthStatus {
 "#,
     )?;
 
-    // ── src/config/mod.rs — environment-aware config ──────────────────
+    // ── src/config/mod.rs, environment-aware config ──────────────────
     fs::write(
         path.join("src/config/mod.rs"),
         r#"use toxi::config::Config;

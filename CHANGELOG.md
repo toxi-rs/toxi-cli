@@ -6,19 +6,29 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
-## 3.2.0 - 2026-12-17
+## 4.0.0 - 2026-12-18
+
+### Changed
+
+- Needs the 4 line of toxi-core, toxi-db, toxi-auth, toxi-config, toxi-middleware and toxi-queue. Nothing else changed.
+
+## 3.2.1 - 2026-12-17
 
 - `toxi dev` survives a failed build. A panic in any dev thread poisoned the mutex guarding the child process and took the watcher down with it, usually while the user was fixing a compile error.
 - The four oversized files are split; the largest is now 436 lines. Generated output is byte-identical to before.
 
-## [3.1.3] - 2026-09-28
+## 3.1.5 and 3.1.4 - 2026-12-16
+
+- No entries were written at the time and the changes cannot be reconstructed from the history with confidence. The crate also went from 3.1.5 straight to 3.2.1; there was no 3.2.0.
+
+## 3.1.3 - 2026-09-28
 
 ### Fixed
 - Scaffold tests only patch crates-io with crate dirs present on
   disk, so generated projects resolve siblings from the registry in
   split-repo checkouts instead of failing on missing paths.
 
-## [3.1.2] - 2026-09-23
+## 3.1.2 - 2026-09-23
 
 ### Fixed
 
@@ -28,7 +38,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
-## [3.1.1] - 2026-09-23
+## 3.1.1 - 2026-09-23
 
 ### Fixed
 
@@ -45,7 +55,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
-## [2.1.0] - 2026-25-01
+## 2.1.0 - date unknown
 
 ###  Features
 

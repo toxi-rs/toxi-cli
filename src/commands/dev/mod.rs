@@ -1,4 +1,4 @@
-//! `toxi dev` — the watch/rebuild/restart loop.
+//! `toxi dev`: the watch/rebuild/restart loop.
 
 use colored::*;
 use notify::{RecursiveMode, Watcher};

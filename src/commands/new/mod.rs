@@ -1,4 +1,4 @@
-//! `toxi new` — scaffolds a new project. Each submodule writes one part of it.
+//! `toxi new`: scaffolds a new project. Each submodule writes one part of it.
 
 use colored::*;
 use dialoguer::{theme::ColorfulTheme, Select};
@@ -125,7 +125,7 @@ pub fn create_project(
         }
         ProjectType::Microservice => {
             // Microservice: focused scope, event-driven, independent deployability.
-            // No controllers/services/middleware/validators/policies — those are
+            // No controllers/services/middleware/validators/policies, those are
             // REST API monolith patterns. Instead: handlers for HTTP, events for
             // async messaging, queues for consumers, core for domain logic.
             fs::create_dir(&src_path)?;
@@ -177,7 +177,7 @@ pub fn create_project(
     create_deployment_doc(project_path, name, p_type)?;
     create_readme(project_path, name, p_type)?;
 
-    // .gitignore — keep secrets and build artefacts out of version control.
+    // .gitignore, keep secrets and build artefacts out of version control.
     let gitignore = r#"/target
 Cargo.lock
 *.db

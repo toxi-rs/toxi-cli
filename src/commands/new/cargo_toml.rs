@@ -11,7 +11,7 @@ pub(super) fn create_cargo_toml(path: &Path, name: &str, p_type: ProjectType) ->
     const TOXI_VERSION: &str = "3";
     let (features_comment, features_list, extra_deps) = match p_type {
         ProjectType::Fullstack => (
-            "full — everything included",
+            "full, everything included",
             r#"features = ["full"]"#,
             "",
         ),
@@ -28,7 +28,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
         ),
         ProjectType::Serverless => (
-            "minimal — add features as needed (database, auth, queue, ...)",
+            "minimal, add features as needed (database, auth, queue, ...)",
             r#"default-features = false, features = ["minimal"]"#,
             r#"
 tracing = "0.1"
@@ -43,7 +43,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-# Toxi — only the features this project type needs: {features_comment}.
+# Toxi, only the features this project type needs: {features_comment}.
 # To add more: toxi = {{ features = ["auth", "realtime", ...] }}
         toxi = {{ version = "{TOXI_VERSION}", {features_list} }}
 
