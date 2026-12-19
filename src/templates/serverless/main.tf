@@ -1,4 +1,4 @@
-# Terraform for PROJECT_NAME — Toxi serverless functions.
+# Terraform for PROJECT_NAME, Toxi serverless functions.
 
 terraform {
   required_providers {
