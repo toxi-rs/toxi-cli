@@ -52,6 +52,17 @@ url = "sqlite://./data.db"
 "#,
             );
         }
+        ProjectType::Bare => {
+            content.push_str(
+                r#"
+# No [database] section: this project has no ORM wired in. If you add one,
+# put its URL wherever that library expects it, or here as an env var:
+#
+# [env]
+# DATABASE_URL = "postgres://localhost/app"
+"#,
+            );
+        }
         ProjectType::Microservice => {
             content.push_str(
                 r#"

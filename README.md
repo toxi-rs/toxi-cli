@@ -14,7 +14,10 @@ cd my-app
 toxi dev
 ```
 
-`toxi new` takes `--type api`, `fullstack`, `microservice` or `serverless`.
+`toxi new` takes `--type api`, `fullstack`, `microservice`, `serverless`
+or `bare`. `bare` is HTTP and nothing else: no ORM dependency, no models
+or migrations directories, no prescribed layout, so you bring the data
+layer you want.
 `toxi dev` runs a development server with reload; `toxi serve` runs the
 release build. Both take `--host`, `--port` and `--env` overrides.
 

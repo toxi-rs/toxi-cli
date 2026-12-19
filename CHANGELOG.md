@@ -8,9 +8,13 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ## 4.0.0 - 2026-12-18
 
+### Added
+
+- `toxi new <name> --type bare`, also spelled `byo`, and the fifth entry in the interactive menu. It scaffolds `toxi = { version = "4", default-features = false }` and one `src/main.rs`: no ORM dependency, no models directory, no migrations or seeds directory, no `[database]` section in `toxi.toml`, and no `toxi migrate` in the next steps. The generated `main.rs` shows the three handler return types, and the Cargo.toml says where to add the data layer you actually want.
+
 ### Changed
 
-- Needs the 4 line of toxi-core, toxi-db, toxi-auth, toxi-config, toxi-middleware and toxi-queue. Nothing else changed.
+- Needs the 4 line of toxi-core, toxi-db, toxi-auth, toxi-config, toxi-middleware and toxi-queue.
 
 ## 3.2.1 - 2026-12-17
 

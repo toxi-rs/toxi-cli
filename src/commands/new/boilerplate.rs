@@ -11,6 +11,12 @@ use std::path::Path;
 const TOXI_LOGO_SVG: &str = include_str!("../../templates/toxi.svg");
 
 pub(super) fn create_boilerplate(path: &Path, name: &str, p_type: ProjectType) -> std::io::Result<()> {
+    // Bare scaffolds nothing. main.rs holds the routes and the layout is
+    // the user's to invent.
+    if matches!(p_type, ProjectType::Bare) {
+        return Ok(());
+    }
+
     if matches!(p_type, ProjectType::Serverless) {
         return create_serverless_boilerplate(path, name);
     }

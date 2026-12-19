@@ -28,6 +28,11 @@ pub(super) fn create_cargo_toml(path: &Path, name: &str, p_type: ProjectType) ->
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
         ),
+        ProjectType::Bare => (
+            "none. HTTP, routing and extractors only, so the data layer is yours",
+            r#"default-features = false"#,
+            "\nthiserror = \"2\"",
+        ),
         ProjectType::Serverless => (
             "minimal, add features as needed (database, auth, queue, ...)",
             r#"default-features = false, features = ["minimal"]"#,
@@ -35,6 +40,22 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
         ),
+    };
+
+    // The bare project brings its own data layer, so it says so where
+    // someone will actually look: next to the dependency they will add.
+    let byo_note = if matches!(p_type, ProjectType::Bare) {
+        r#"
+# Your data layer goes here. Toxi has no opinion. sqlx, diesel, sea-orm,
+# rbatis, a REST client, a text file: add it and use it from a handler.
+# Handlers may return AnyResult<Response>, so `?` works on its errors
+# with no conversion.
+#
+# toxi-db is available too, if you want it:
+#   toxi = { version = "4", default-features = false, features = ["database"] }
+"#
+    } else {
+        ""
     };
 
     let content = format!(
@@ -47,7 +68,7 @@ edition = "2021"
 # Toxi, only the features this project type needs: {features_comment}.
 # To add more: toxi = {{ features = ["auth", "realtime", ...] }}
 toxi = {{ version = "{TOXI_VERSION}", {features_list} }}
-
+{byo_note}
 tokio = {{ version = "1", features = ["full"] }}
 
 serde = {{ version = "1", features = ["derive"] }}
@@ -88,6 +109,7 @@ panic = "abort"
         features_comment = features_comment,
         features_list = features_list,
         extra_deps = extra_deps,
+        byo_note = byo_note,
     );
 
     fs::write(path.join("Cargo.toml"), content)

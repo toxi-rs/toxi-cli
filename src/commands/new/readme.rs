@@ -10,9 +10,23 @@ pub(super) fn create_readme(path: &Path, name: &str, p_type: ProjectType) -> std
         ProjectType::Api => "API service",
         ProjectType::Microservice => "microservice",
         ProjectType::Serverless => "serverless function",
+        ProjectType::Bare => "bare HTTP service",
     };
 
     let structure = match p_type {
+        ProjectType::Bare => r#"├── src/
+│   └── main.rs        # Routes and handlers. Grow it how you like.
+├── toxi.toml          # Host and port
+└── tests/             # Integration tests
+
+Nothing else is scaffolded on purpose. There is no models directory, no
+migrations directory and no ORM dependency. Add sqlx, diesel, sea-orm,
+rbatis, a REST client or your own code, and call it from a handler.
+
+Handlers can return:
+  Response                     when they cannot fail
+  Result<Response, MyError>    with `impl From<MyError> for toxi::Error`
+  AnyResult<Response>          and `?` works on any error at all"#,
         ProjectType::Serverless => r#"├── src/
 │   ├── handlers/     # One file per function (api, event, cron)
 │   ├── core/         # Shared domain types and business logic
@@ -69,6 +83,8 @@ pub(super) fn create_readme(path: &Path, name: &str, p_type: ProjectType) -> std
 | Google Cloud Run           | See `DEPLOYMENT.md`                                            |
 | Fly.io / Railway           | `fly launch` / `railway up`                                    |
 | Kubernetes                 | See `DEPLOYMENT.md`                                            |"#,
+        ProjectType::Bare => r#"| Docker                    | `docker build -t <name> . && docker run -p 8080:8080 <name>` |
+| Anything that runs a binary | one static binary, no runtime to install                     |"#,
         ProjectType::Microservice => r#"| Docker                    | `docker build -t <name> . && docker run -p 8080:8080 <name>` |
 | AWS ECS / Fargate         | See `DEPLOYMENT.md`                                            |
 | Google Cloud Run           | See `DEPLOYMENT.md`                                            |
@@ -112,18 +128,22 @@ See **`DEPLOYMENT.md`** for step-by-step guides on every platform.
 | `toxi doctor`     | System health check                  |
 | `toxi deploy`     | Generate deployment artifacts        |
 | {migrate_cmd}
-| `toxi make model` | Scaffold a new model                 |
-"#,
+{model_cmd}"#,
         name = name,
         project_kind = project_kind,
         quick_start_cmds = match p_type {
-            ProjectType::Serverless => "toxi dev",
+            ProjectType::Serverless | ProjectType::Bare => "toxi dev",
             _ => "toxi migrate\ntoxi dev",
         },
         structure = structure,
         deploy_targets = deploy_targets,
+        model_cmd = match p_type {
+            ProjectType::Bare => "",
+            _ => "| `toxi make model` | Scaffold a new model                 |\n",
+        },
         migrate_cmd = match p_type {
             ProjectType::Serverless => "`toxi run script.rs` | Run a standalone Rust script      |",
+            ProjectType::Bare => "`toxi run script.rs` | Run a standalone Rust script      |",
             _ => "`toxi migrate`    | Run pending migrations               |",
         },
     );

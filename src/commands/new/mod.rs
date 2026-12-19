@@ -29,6 +29,8 @@ pub enum ProjectType {
     Api,
     Microservice,
     Serverless,
+    /// HTTP and nothing else. No ORM, no migrations, no prescribed layout.
+    Bare,
 }
 
 impl ProjectType {
@@ -40,6 +42,8 @@ impl ProjectType {
             "minimal" => Some(Self::Api),
             "microservice" => Some(Self::Microservice),
             "serverless" => Some(Self::Serverless),
+            "bare" => Some(Self::Bare),
+            "byo" => Some(Self::Bare),
             _ => None,
         }
     }
@@ -50,6 +54,7 @@ impl ProjectType {
             Self::Api => "REST API",
             Self::Microservice => "Microservice",
             Self::Serverless => "Serverless Function",
+            Self::Bare => "Bare HTTP Service",
         }
     }
 }
@@ -72,7 +77,7 @@ pub fn create_project(
         .or(template.as_deref())
         .map(|value| {
             ProjectType::from_str(value).ok_or(
-                "Invalid project type/template. Options: fullstack, web, api, minimal, microservice, serverless",
+                "Invalid project type/template. Options: fullstack, web, api, minimal, microservice, serverless, bare",
             )
         })
         .transpose()?;
@@ -85,6 +90,7 @@ pub fn create_project(
             "REST API (Backend only)",
             "Microservice (Minimal, specialized)",
             "Serverless Function (Event-driven)",
+            "Bare HTTP Service (bring your own ORM and layout)",
         ];
 
         let selection = Select::with_theme(&ColorfulTheme::default())
@@ -98,6 +104,7 @@ pub fn create_project(
             1 => ProjectType::Api,
             2 => ProjectType::Microservice,
             3 => ProjectType::Serverless,
+            4 => ProjectType::Bare,
             _ => unreachable!(),
         }
     };
@@ -110,6 +117,11 @@ pub fn create_project(
     let src_path = project_path.join("src");
 
     match p_type {
+        ProjectType::Bare => {
+            // Nothing prescribed. One source file and a test directory.
+            fs::create_dir(&src_path)?;
+            fs::create_dir(project_path.join("tests"))?;
+        }
         ProjectType::Serverless => {
             // Serverless-native structure: handlers are isolated functions,
             // infra-as-code lives alongside source, no MVC boilerplate.
@@ -197,7 +209,9 @@ Cargo.lock
     println!("\n{}", "Project created successfully!".green().bold());
     println!("\nNext steps:");
     println!("  cd {}", name);
-    println!("  toxi migrate");
+    if !matches!(p_type, ProjectType::Bare) {
+        println!("  toxi migrate");
+    }
     println!("  toxi dev");
 
     Ok(())

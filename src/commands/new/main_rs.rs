@@ -165,6 +165,65 @@ async fn main() -> Result<()> {
 }
 "#
         }
+        ProjectType::Bare => {
+            r#"// Entry point.
+//
+// Toxi is the HTTP layer here and nothing else. No ORM, no migrations,
+// no prescribed directory tree. Add the data layer you want and call it
+// from a handler.
+
+use toxi::prelude::*;
+
+#[derive(Debug, thiserror::Error)]
+enum AppError {
+    #[error("no widget {0}")]
+    Missing(u64),
+}
+
+// Your errors answer with the status you choose. Delete this when you
+// have real ones.
+impl From<AppError> for Error {
+    fn from(err: AppError) -> Self {
+        match err {
+            AppError::Missing(_) => Error::NotFound(err.to_string()),
+        }
+    }
+}
+
+// A handler that cannot fail returns the response.
+async fn health() -> Response {
+    Response::json_val(json!({"status": "ok"}))
+}
+
+// A handler with its own error type returns it. No conversion at the
+// call site, no framework error in the signature.
+async fn widget() -> Result<Response, AppError> {
+    Err(AppError::Missing(1))
+}
+
+// A handler that talks to a library Toxi has never heard of returns
+// AnyResult, and `?` works on whatever that library hands back.
+async fn scratch() -> AnyResult<Response> {
+    let body = std::fs::read_to_string("Cargo.toml")?;
+    Ok(Response::text(body.lines().take(1).collect::<String>()))
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let config = Config::load()
+        .map_err(|e| Error::InternalServerError(e.to_string()))?;
+
+    let mut app = Application::new(config);
+    app.router_mut().get("/health", health);
+    app.router_mut().get("/widget", widget);
+    app.router_mut().get("/scratch", scratch);
+
+    println!("Server running on http://{}:{}",
+        app.config().server.host, app.config().server.port);
+    app.run().await
+}
+"#
+        }
         ProjectType::Serverless => {
             r#"// Toxi Serverless Function, entry point.
 //

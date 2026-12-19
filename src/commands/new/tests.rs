@@ -14,6 +14,7 @@ fn project_type_arg(p_type: ProjectType) -> &'static str {
         ProjectType::Api => "api",
         ProjectType::Microservice => "microservice",
         ProjectType::Serverless => "serverless",
+        ProjectType::Bare => "bare",
     }
 }
 
@@ -72,6 +73,7 @@ fn run_test(p_type: ProjectType) {
         ProjectType::Api => "test-api",
         ProjectType::Microservice => "test-microservice",
         ProjectType::Serverless => "test-serverless",
+        ProjectType::Bare => "test-bare",
     };
 
     create_project(name, Some(project_type_arg(p_type).into()), None, &[])
@@ -117,4 +119,9 @@ fn test_microservice_project_compiles() {
 #[test]
 fn test_serverless_project_compiles() {
     run_test(ProjectType::Serverless);
+}
+
+#[test]
+fn test_bare_project_compiles() {
+    run_test(ProjectType::Bare);
 }
