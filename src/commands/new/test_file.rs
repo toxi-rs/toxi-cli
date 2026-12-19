@@ -29,7 +29,7 @@ use toxi::prelude::*;
 async fn test_health_endpoint() {
     let mut router = Router::new();
     router.get("/", |_req: Request| async {
-        Ok(Response::json_val(json!({"status": "ok"})))
+        Response::json_val(json!({"status": "ok"}))
     });
 
     let mut server = test_router(router);
@@ -47,7 +47,7 @@ use toxi::prelude::*;
 async fn test_health_check() {
     let mut router = Router::new();
     router.get("/health", |_req: Request| async {
-        Ok(Response::json_val(json!({"status": "ok"})))
+        Response::json_val(json!({"status": "ok"}))
     });
 
     let mut server = test_router(router);
@@ -61,10 +61,10 @@ async fn test_health_check() {
 async fn test_status_endpoint() {
     let mut router = Router::new();
     router.get("/api/v1/status", |_req: Request| async {
-        Ok(Response::json_val(json!({
+        Response::json_val(json!({
             "service": "microservice",
             "status": "ok"
-        })))
+        }))
     });
 
     let mut server = test_router(router);
