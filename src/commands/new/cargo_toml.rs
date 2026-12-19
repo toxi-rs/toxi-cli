@@ -5,10 +5,11 @@ use std::fs;
 use std::path::Path;
 
 pub(super) fn create_cargo_toml(path: &Path, name: &str, p_type: ProjectType) -> std::io::Result<()> {
-    // A caret requirement, so a generated project picks up whatever 3.x is
+    // A caret requirement, so a generated project picks up whatever 4.x is
     // published. Pinning an exact version here means the template breaks the
     // moment the CLI is ahead of crates.io, which it usually is.
-    const TOXI_VERSION: &str = "3";
+    // Keep this on the CLI's own major.
+    const TOXI_VERSION: &str = "4";
     let (features_comment, features_list, extra_deps) = match p_type {
         ProjectType::Fullstack => (
             "full, everything included",
@@ -45,7 +46,7 @@ edition = "2021"
 [dependencies]
 # Toxi, only the features this project type needs: {features_comment}.
 # To add more: toxi = {{ features = ["auth", "realtime", ...] }}
-        toxi = {{ version = "{TOXI_VERSION}", {features_list} }}
+toxi = {{ version = "{TOXI_VERSION}", {features_list} }}
 
 tokio = {{ version = "1", features = ["full"] }}
 
