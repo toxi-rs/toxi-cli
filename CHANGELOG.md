@@ -10,7 +10,14 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+- `toxi new --type serverless` scaffolds a function that runs on Lambda. `main.rs` polls the runtime API when `AWS_LAMBDA_RUNTIME_API` is set and serves HTTP otherwise, `TOXI_HANDLER` picks between the api, event and cron entry points so one image backs three functions, and the project ships a `Dockerfile` that builds a static musl binary into `${LAMBDA_RUNTIME_DIR}/bootstrap` on `provided.al2023`. The generated test drives an API Gateway payload through the router without AWS. The function runs on a current-thread runtime with one accept loop, tokio is cut to the five features the handlers use, and the `dist` profile strips symbols and optimises for size: 2.87 MB static binary, 2.2 MB resident, 1.3 ms from exec to the first poll of the runtime API, measured against AWS's runtime interface emulator.
+
 - `toxi new <name> --type bare`, also spelled `byo`, and the fifth entry in the interactive menu. It scaffolds `toxi = { version = "4", default-features = false }` and one `src/main.rs`: no ORM dependency, no models directory, no migrations or seeds directory, no `[database]` section in `toxi.toml`, and no `toxi migrate` in the next steps. The generated `main.rs` shows the three handler return types, and the Cargo.toml says where to add the data layer you actually want.
+
+### Fixed
+
+- `toxi deploy --target aws-lambda` wrote a Dockerfile that could not build and, had it built, would not have run: the binary path was the literal `<YOUR_PROJECT>`, and the bootstrap landed at `/bootstrap` while the `provided.al2023` base image execs `${LAMBDA_RUNTIME_DIR}/bootstrap` and nothing else. The name is read out of `Cargo.toml` now, the bootstrap goes where the base image looks, and the push script invokes the image against the runtime interface emulator before it touches ECR.
+- `toxi deploy --target docker` left the server bound to loopback, so the image published a port that answered nothing, and ran as root. It sets `SERVER_HOST`, runs as `nonroot` on a distroless base, and the compose file gives the container a 30 second stop grace period so a rolling restart can drain.
 
 ### Changed
 

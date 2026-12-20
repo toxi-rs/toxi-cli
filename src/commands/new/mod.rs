@@ -59,6 +59,25 @@ impl ProjectType {
     }
 }
 
+/// Every value `--type` accepts, aliases included.
+pub const PROJECT_TYPES: &[&str] = &[
+    "fullstack", "web", "api", "minimal", "microservice", "serverless", "bare", "byo",
+];
+
+/// What to say when there is no terminal and no `--type`.
+pub const NO_TERMINAL: &str = "\
+No project type given and stdin is not a terminal, so there is nobody to ask.
+Pass --type with one of: fullstack, api, microservice, serverless, bare
+  (aliases: web = fullstack, minimal = api, byo = bare)
+
+  toxi new my-app --type api";
+
+/// Whether there is somebody on the other end of stdin.
+fn is_interactive() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal()
+}
+
 pub fn create_project(
     name: &str,
     project_type: Option<String>,
@@ -76,36 +95,43 @@ pub fn create_project(
         .as_deref()
         .or(template.as_deref())
         .map(|value| {
-            ProjectType::from_str(value).ok_or(
-                "Invalid project type/template. Options: fullstack, web, api, minimal, microservice, serverless, bare",
-            )
+            ProjectType::from_str(value).ok_or_else(|| {
+                format!(
+                    "Invalid project type/template `{value}`. Options: {}",
+                    PROJECT_TYPES.join(", ")
+                )
+            })
         })
         .transpose()?;
 
-    let p_type = if let Some(p_type) = explicit_type {
-        p_type
-    } else {
-        let selections = &[
-            "Fullstack Application (Frontend + Backend)",
-            "REST API (Backend only)",
-            "Microservice (Minimal, specialized)",
-            "Serverless Function (Event-driven)",
-            "Bare HTTP Service (bring your own ORM and layout)",
-        ];
+    let p_type = match explicit_type {
+        Some(p_type) => p_type,
+        // A pipeline, a Dockerfile and a `docker build` all run without a
+        // terminal, and there is nobody there to answer a menu.
+        None if !is_interactive() => return Err(NO_TERMINAL.into()),
+        None => {
+            let selections = &[
+                "Fullstack Application (Frontend + Backend)",
+                "REST API (Backend only)",
+                "Microservice (Minimal, specialized)",
+                "Serverless Function (Event-driven)",
+                "Bare HTTP Service (bring your own ORM and layout)",
+            ];
 
-        let selection = Select::with_theme(&ColorfulTheme::default())
-            .with_prompt("Select project type")
-            .default(0)
-            .items(selections)
-            .interact()?;
+            let selection = Select::with_theme(&ColorfulTheme::default())
+                .with_prompt("Select project type")
+                .default(0)
+                .items(selections)
+                .interact()?;
 
-        match selection {
-            0 => ProjectType::Fullstack,
-            1 => ProjectType::Api,
-            2 => ProjectType::Microservice,
-            3 => ProjectType::Serverless,
-            4 => ProjectType::Bare,
-            _ => unreachable!(),
+            match selection {
+                0 => ProjectType::Fullstack,
+                1 => ProjectType::Api,
+                2 => ProjectType::Microservice,
+                3 => ProjectType::Serverless,
+                4 => ProjectType::Bare,
+                _ => unreachable!(),
+            }
         }
     };
 
@@ -132,7 +158,6 @@ pub fn create_project(
             fs::create_dir(project_path.join("tests"))?;
             fs::create_dir(project_path.join("infra"))?;
             fs::create_dir(project_path.join("infra").join("aws"))?;
-            fs::create_dir(project_path.join("infra").join("cloudflare"))?;
             fs::create_dir(project_path.join("config"))?;
         }
         ProjectType::Microservice => {
@@ -219,3 +244,35 @@ Cargo.lock
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod type_tests {
+    use super::*;
+
+    /// The message a CI run or a Dockerfile sees has to name the flag that
+    /// fixes it and every value it takes.
+    #[test]
+    fn the_non_interactive_message_names_the_flag_and_the_values() {
+        assert!(NO_TERMINAL.contains("--type"));
+        for value in PROJECT_TYPES {
+            assert!(
+                NO_TERMINAL.contains(value),
+                "`{value}` is accepted but not listed"
+            );
+        }
+        assert!(NO_TERMINAL.contains("toxi new"));
+    }
+
+    /// Every value the message advertises has to parse.
+    #[test]
+    fn every_advertised_type_parses() {
+        for value in PROJECT_TYPES {
+            assert!(
+                ProjectType::from_str(value).is_some(),
+                "`{value}` is advertised but not accepted"
+            );
+            assert!(ProjectType::from_str(&value.to_uppercase()).is_some());
+        }
+        assert!(ProjectType::from_str("nonsense").is_none());
+    }
+}

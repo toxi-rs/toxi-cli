@@ -20,13 +20,18 @@ pub mod cron;
         path.join("src/handlers/api.rs"),
         r#"use toxi::prelude::*;
 
-/// HTTP API handler, deploy as Lambda Function URL, API Gateway, etc.
-/// Accessible locally at GET /api/hello
+/// HTTP API handler. The same function answers an API Gateway route, a
+/// Function URL and `toxi dev`.
 pub async fn handle(_req: Request) -> Result<Response> {
     Ok(Response::json_val(json!({
-        "service": "toxi-serverless",
+        "service": env!("CARGO_PKG_NAME"),
         "message": "Hello from the API handler"
     })))
+}
+
+/// Cheap enough to answer during a cold start.
+pub async fn health(_req: Request) -> Result<Response> {
+    Ok(Response::json_val(json!({"status": "ok"})))
 }
 "#,
     )?;
@@ -35,8 +40,9 @@ pub async fn handle(_req: Request) -> Result<Response> {
     fs::write(
         path.join("src/handlers/event.rs"),
         r#"use serde::{Deserialize, Serialize};
+use toxi::json::Value;
 
-/// Example domain event consumed from SQS / EventBridge / Kafka.
+/// Example domain event carried on an SQS message body.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct OrderCreated {
     pub order_id: String,
@@ -44,14 +50,52 @@ pub struct OrderCreated {
     pub currency: String,
 }
 
-/// Event handler, triggered asynchronously by a message bus.
-/// In production this is invoked by a Lambda event-source mapping.
-pub async fn handle_event(event: OrderCreated) -> Result<(), String> {
+/// Entry point for TOXI_HANDLER=event. The payload is whatever the trigger
+/// sends: an SQS batch, an EventBridge envelope, a raw JSON document.
+///
+/// Returning Err marks the invocation failed, which is what tells the
+/// trigger to retry or to send the message to its dead-letter queue.
+pub async fn invoke(event: Value) -> Result<Value, String> {
+    let records = event.get("Records").and_then(Value::as_array);
+
+    match records {
+        // SQS or Kinesis batch.
+        Some(records) => {
+            let mut failures = Vec::new();
+            for record in records {
+                let id = record
+                    .get("messageId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let body = record.get("body").and_then(Value::as_str).unwrap_or("{}");
+                match serde_json::from_str::<OrderCreated>(body) {
+                    Ok(order) => handle_order(order).await?,
+                    Err(e) => {
+                        tracing::error!("message {id} is not an OrderCreated: {e}");
+                        failures.push(serde_json::json!({"itemIdentifier": id}));
+                    }
+                }
+            }
+            // Partial batch response: only the bad messages come back.
+            // Turn on ReportBatchItemFailures for this to be honoured.
+            Ok(serde_json::json!({"batchItemFailures": failures}))
+        }
+        None => {
+            let order: OrderCreated = serde_json::from_value(event)
+                .map_err(|e| format!("payload is not an OrderCreated: {e}"))?;
+            handle_order(order).await?;
+            Ok(Value::Null)
+        }
+    }
+}
+
+async fn handle_order(order: OrderCreated) -> Result<(), String> {
     tracing::info!(
-        "Processing order {}: {} {}",
-        event.order_id,
-        event.amount,
-        event.currency,
+        "processing order {}: {} {}",
+        order.order_id,
+        order.amount,
+        order.currency,
     );
     Ok(())
 }
@@ -61,11 +105,17 @@ pub async fn handle_event(event: OrderCreated) -> Result<(), String> {
     // ── src/handlers/cron.rs, Scheduled / CRON handler ───────────────
     fs::write(
         path.join("src/handlers/cron.rs"),
-        r#"/// Scheduled task handler, triggered by EventBridge Scheduler / cron().
-/// In production each cron expression maps to its own Lambda invocation.
-pub async fn handle_scheduled() -> Result<(), String> {
-    tracing::info!("Scheduled task running");
-    Ok(())
+        r#"use toxi::json::Value;
+
+/// Entry point for TOXI_HANDLER=cron, driven by EventBridge Scheduler.
+/// The payload carries the schedule's own input, if it was given one.
+pub async fn invoke(event: Value) -> Result<Value, String> {
+    let name = event
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("scheduled task");
+    tracing::info!("{name} running");
+    Ok(serde_json::json!({"ok": true}))
 }
 "#,
     )?;
@@ -140,22 +190,43 @@ variable "tags" {
 "#,
     )?;
 
-    // ── infra/cloudflare/wrangler.toml ────────────────────────────────
-    let wrangler_content = format!(
-        r#"name = "{}"
-main = "src/main.rs"
-compatibility_date = "2025-01-01"
+    // ── Dockerfile, the image Lambda runs ─────────────────────────────
+    let dockerfile = format!(
+        r#"# Lambda container image. Build: docker build -t {name} .
+# Test it with the runtime interface emulator the base image ships:
+#   docker run --rm -p 9000:8080 {name}
+#   curl -XPOST http://localhost:9000/2015-03-31/functions/function/invocations \
+#     -d '{{"version":"2.0","rawPath":"/api/hello","requestContext":{{"http":{{"method":"GET"}}}}}}'
 
-[build]
-command = "cargo build --release --target wasm32-wasi"
-watch_dir = "src"
+FROM rust:1-bookworm AS builder
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-unknown-linux-musl
+WORKDIR /build
+COPY . .
+# dist, not release: one codegen unit and fat LTO, which is worth it on a
+# binary that is paged in on every cold start.
+RUN cargo build --profile dist --target x86_64-unknown-linux-musl
 
-[[build.assets]]
-pattern = "*.wasm"
-"#,
-        name
+FROM public.ecr.aws/lambda/provided:al2023
+# The base image runs ${{LAMBDA_RUNTIME_DIR}}/bootstrap and nothing else.
+COPY --from=builder /build/target/x86_64-unknown-linux-musl/dist/{name} ${{LAMBDA_RUNTIME_DIR}}/bootstrap
+ENV TOXI_HANDLER=api
+CMD ["handler"]
+"#
     );
-    fs::write(path.join("infra/cloudflare/wrangler.toml"), wrangler_content)?;
+    fs::write(path.join("Dockerfile"), dockerfile)?;
+
+    // ── .dockerignore ─────────────────────────────────────────────────
+    fs::write(
+        path.join(".dockerignore"),
+        r#"target
+.git
+.env
+infra
+"#,
+    )?;
 
     // ── config/dev.toml, staging.toml, prod.toml ──────────────────────
     let env_configs = [

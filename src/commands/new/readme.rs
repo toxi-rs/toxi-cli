@@ -31,10 +31,10 @@ Handlers can return:
 │   ├── handlers/     # One file per function (api, event, cron)
 │   ├── core/         # Shared domain types and business logic
 │   ├── config/       # Environment-aware config loader
-│   └── main.rs       # Local dev server (not used in production)
+│   └── main.rs       # Lambda runtime in a sandbox, HTTP server locally
+├── Dockerfile        # Lambda container image
 ├── infra/
-│   ├── aws/          # Terraform: API Gateway, Lambda, IAM
-│   └── cloudflare/   # wrangler.toml for Workers deploy
+│   └── aws/          # Terraform: API Gateway, Lambda, IAM
 ├── config/           # Per-environment TOML configs
 ├── Cargo.toml        # Minimal deps (no template, mail, storage)
 ├── toxi.toml      # Framework + provider config
@@ -69,10 +69,10 @@ Handlers can return:
     };
 
     let deploy_targets = match p_type {
-        ProjectType::Serverless => r#"| `toxi deploy --target aws-lambda` | AWS Lambda + API Gateway |
-| `toxi deploy --target cloudflare` | Cloudflare Workers |
-| `toxi deploy --target docker`     | Container (Lambda, Cloud Run, ECS) |
-| Manual deploy                        | See `DEPLOYMENT.md` for Google Cloud Functions, Azure Functions"#,
+        ProjectType::Serverless => r#"| `docker build -t <name> .`        | Lambda container image, ready for ECR |
+| `toxi deploy --target aws-lambda` | Terraform and push script for the above |
+| `toxi deploy --target docker`     | Plain container (Cloud Run, ECS, Fly) |
+| Manual deploy                     | See `DEPLOYMENT.md` for the zip package |"#,
         ProjectType::Fullstack => r#"| Docker                    | `docker build -t <name> . && docker run -p 8080:8080 <name>` |
 | AWS ECS / App Runner      | See `DEPLOYMENT.md`                                            |
 | Google Cloud Run           | See `DEPLOYMENT.md`                                            |

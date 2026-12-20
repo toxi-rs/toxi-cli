@@ -188,7 +188,7 @@ pub enum Commands {
     },
     /// Generate deployment artifacts for serverless/container targets
     Deploy {
-        /// Target platform (aws-lambda, docker, cloudflare)
+        /// Target platform (aws-lambda, docker)
         #[arg(short, long, default_value = "aws-lambda")]
         target: String,
         /// Output directory for artifacts

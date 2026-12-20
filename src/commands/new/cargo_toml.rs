@@ -34,11 +34,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
             "\nthiserror = \"2\"",
         ),
         ProjectType::Serverless => (
-            "minimal, add features as needed (database, auth, queue, ...)",
-            r#"default-features = false, features = ["minimal"]"#,
+            "minimal plus the Lambda runtime, add more as needed (database, auth, ...)",
+            r#"default-features = false, features = ["minimal", "lambda"]"#,
             r#"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }"#,
         ),
     };
 
@@ -58,6 +58,27 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
         ""
     };
 
+    // A function sandbox runs one invocation at a time, so the multi-thread
+    // runtime and the signal handlers are weight with nothing to carry.
+    let tokio_features = match p_type {
+        ProjectType::Serverless => r#""rt", "macros", "net", "time", "io-util""#,
+        _ => r#""full""#,
+    };
+
+    // Shipping a function means paging the whole binary in on every cold
+    // start, so the dist profile goes further for this one.
+    let extra_profile = match p_type {
+        // Smaller is faster here: the whole binary is paged in on every
+        // cold start. Raise this to 3 if a handler is compute-bound.
+        ProjectType::Serverless => "strip = \"symbols\"\nopt-level = \"s\"\n",
+        _ => "",
+    };
+
+    let dev_deps = match p_type {
+        ProjectType::Serverless => "\nhttp = \"1\"",
+        _ => "",
+    };
+
     let content = format!(
         r#"[package]
 name = "{name}"
@@ -69,13 +90,13 @@ edition = "2021"
 # To add more: toxi = {{ features = ["auth", "realtime", ...] }}
 toxi = {{ version = "{TOXI_VERSION}", {features_list} }}
 {byo_note}
-tokio = {{ version = "1", features = ["full"] }}
+tokio = {{ version = "1", features = [{tokio_features}] }}
 
 serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"{extra_deps}
 
 [dev-dependencies]
-toxi-testing = "{TOXI_VERSION}"
+toxi-testing = "{TOXI_VERSION}"{dev_deps}
 
 # Debug info is most of what a debug build spends its time, memory and disk
 # on, and line tables are enough for a readable backtrace.
@@ -103,8 +124,11 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
-"#,
+{extra_profile}"#,
         name = name,
+        tokio_features = tokio_features,
+        extra_profile = extra_profile,
+        dev_deps = dev_deps,
         TOXI_VERSION = TOXI_VERSION,
         features_comment = features_comment,
         features_list = features_list,

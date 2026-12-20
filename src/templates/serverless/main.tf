@@ -14,6 +14,19 @@ variable "aws_region" {
   default = "us-east-1"
 }
 
+variable "aws_account_id" {
+  description = "Account that owns the ECR repository"
+  type        = string
+}
+
+variable "image_tag" {
+  default = "latest"
+}
+
+locals {
+  image_uri = "${var.aws_account_id}.dkr.ecr.${var.aws_region}.amazonaws.com/${var.app_name}:${var.image_tag}"
+}
+
 resource "aws_apigatewayv2_api" "http" {
   name          = "${var.app_name}-api"
   protocol_type = "HTTP"
@@ -45,14 +58,34 @@ resource "aws_iam_role_policy_attachment" "basic" {
 resource "aws_lambda_function" "api" {
   function_name = "${var.app_name}-api"
   package_type  = "Image"
-  image_uri     = "${var.app_name}:latest"
+  image_uri     = local.image_uri
   role          = aws_iam_role.lambda_exec.arn
   timeout       = 30
-  memory_size   = 512
+  memory_size   = 256
+  architectures = ["x86_64"]
   environment {
     variables = {
-      TOXI_SERVERLESS = "1"
-      TOXI_ENV        = "production"
+      TOXI_HANDLER = "api"
+      TOXI_ENV     = "production"
+      RUST_LOG     = "info"
+    }
+  }
+}
+
+# Same image, different handler. Point an SQS event source mapping at it.
+resource "aws_lambda_function" "event" {
+  function_name = "${var.app_name}-event"
+  package_type  = "Image"
+  image_uri     = local.image_uri
+  role          = aws_iam_role.lambda_exec.arn
+  timeout       = 120
+  memory_size   = 512
+  architectures = ["x86_64"]
+  environment {
+    variables = {
+      TOXI_HANDLER = "event"
+      TOXI_ENV     = "production"
+      RUST_LOG     = "info"
     }
   }
 }

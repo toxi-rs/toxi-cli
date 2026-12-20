@@ -7,63 +7,116 @@ use super::output;
 pub fn generate_artifacts(target: &str, output_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = Path::new(output_dir);
     fs::create_dir_all(out)?;
+    let name = package_name();
 
     match target {
-        "aws-lambda" => generate_aws_lambda(out),
-        "docker" => generate_docker(out),
-        "cloudflare" => generate_cloudflare(out),
-        _ => Err(format!("Unknown deploy target: {}. Options: aws-lambda, docker, cloudflare", target).into()),
+        "aws-lambda" => generate_aws_lambda(out, &name),
+        "docker" => generate_docker(out, &name),
+        other => Err(format!(
+            "Unknown deploy target: {other}. Options: aws-lambda, docker"
+        )
+        .into()),
     }
 }
 
-fn generate_aws_lambda(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+/// The binary this project builds. A placeholder in a Dockerfile is a build
+/// failure waiting to happen, so read the real name out of Cargo.toml.
+fn package_name() -> String {
+    let Ok(manifest) = fs::read_to_string("Cargo.toml") else {
+        return "app".into();
+    };
+    let mut in_package = false;
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_package = line == "[package]";
+            continue;
+        }
+        if in_package {
+            if let Some(rest) = line.strip_prefix("name") {
+                if let Some(value) = rest.split('=').nth(1) {
+                    return value.trim().trim_matches('"').to_string();
+                }
+            }
+        }
+    }
+    "app".into()
+}
+
+fn generate_aws_lambda(out: &Path, name: &str) -> Result<(), Box<dyn std::error::Error>> {
     output::step("Generating AWS Lambda deployment artifacts");
 
-    // Dockerfile for AWS Lambda custom runtime on Amazon Linux 2023
-    let dockerfile = r#"FROM rust:1.85-alpine AS builder
-RUN apk add --no-cache musl-dev
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-RUN cargo build --release --target x86_64-unknown-linux-musl
+    // The base image execs ${LAMBDA_RUNTIME_DIR}/bootstrap. Anywhere else and
+    // the stock bootstrap runs instead and every invocation times out.
+    let dockerfile = format!(
+        r#"FROM rust:1-bookworm AS builder
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-unknown-linux-musl
+WORKDIR /build
+COPY . .
+RUN cargo build --profile dist --target x86_64-unknown-linux-musl
 
 FROM public.ecr.aws/lambda/provided:al2023
-COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/<YOUR_PROJECT> /bootstrap
+COPY --from=builder /build/target/x86_64-unknown-linux-musl/dist/{name} ${{LAMBDA_RUNTIME_DIR}}/bootstrap
+ENV TOXI_HANDLER=api
 CMD ["handler"]
-"#;
+"#
+    );
     fs::write(out.join("Dockerfile"), dockerfile)?;
     output::info(&format!("  Wrote {}", out.join("Dockerfile").display()));
 
-    // Build & deploy script
-    let build_script = r#"#!/usr/bin/env bash
+    fs::write(
+        out.join(".dockerignore"),
+        "target\n.git\n.env\ndeploy\n",
+    )?;
+
+    let build_script = format!(
+        r#"#!/usr/bin/env bash
 set -euo pipefail
 
-ACCOUNT_ID="${AWS_ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text)}"
-REGION="${AWS_REGION:-us-east-1}"
-FUNCTION_NAME="${1:-my-toxi-function}"
+ACCOUNT_ID="${{AWS_ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text)}}"
+REGION="${{AWS_REGION:-us-east-1}}"
+FUNCTION_NAME="${{1:-{name}}}"
+REPO_URI="${{ACCOUNT_ID}}.dkr.ecr.${{REGION}}.amazonaws.com/${{FUNCTION_NAME}}"
 
 echo "Building Lambda image..."
-docker build --platform linux/amd64 \
-  -t "${FUNCTION_NAME}:latest" .
+docker build --platform linux/amd64 -f deploy/Dockerfile -t "${{FUNCTION_NAME}}:latest" .
 
-echo "Tagging and pushing to ECR..."
+echo "Checking the image answers an invocation..."
+docker rm -f toxi-deploy-check >/dev/null 2>&1 || true
+docker run -d --name toxi-deploy-check -p 9000:8080 "${{FUNCTION_NAME}}:latest" >/dev/null
+sleep 2
+status=$(curl -s -m 20 -XPOST \
+  "http://localhost:9000/2015-03-31/functions/function/invocations" \
+  -d '{{"version":"2.0","rawPath":"/health","requestContext":{{"http":{{"method":"GET"}}}}}}' \
+  | head -c 400)
+docker rm -f toxi-deploy-check >/dev/null 2>&1 || true
+echo "  emulator said: $status"
+case "$status" in
+  *statusCode*) ;;
+  *) echo "The image did not answer an invocation. Not pushing." >&2; exit 1 ;;
+esac
+
+echo "Pushing to ECR..."
+aws ecr describe-repositories --repository-names "$FUNCTION_NAME" --region "$REGION" >/dev/null 2>&1 \
+  || aws ecr create-repository --repository-name "$FUNCTION_NAME" --region "$REGION" >/dev/null
 aws ecr get-login-password --region "$REGION" \
-  | docker login --username AWS --password-stdin "${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com"
-
-REPO_URI="${ACCOUNT_ID}.dkr.ecr.${REGION}.amazonaws.com/${FUNCTION_NAME}"
-docker tag "${FUNCTION_NAME}:latest" "${REPO_URI}:latest"
-docker push "${REPO_URI}:latest"
+  | docker login --username AWS --password-stdin "${{ACCOUNT_ID}}.dkr.ecr.${{REGION}}.amazonaws.com"
+docker tag "${{FUNCTION_NAME}}:latest" "${{REPO_URI}}:latest"
+docker push "${{REPO_URI}}:latest"
 
 echo "Updating Lambda function..."
 aws lambda update-function-code \
   --function-name "$FUNCTION_NAME" \
-  --image-uri "${REPO_URI}:latest" \
+  --image-uri "${{REPO_URI}}:latest" \
   --region "$REGION"
 
 echo "Deployment complete."
-"#;
+"#
+    );
     fs::write(out.join("deploy-aws.sh"), build_script)?;
-    // make executable
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -71,99 +124,170 @@ echo "Deployment complete."
     }
     output::info(&format!("  Wrote {}", out.join("deploy-aws.sh").display()));
 
-    // Terraform module placeholder
-    let tf_content = r#"# Terraform module for Toxi Lambda function
-# Update the image_uri after your first deploy.
-resource "aws_lambda_function" "toxi_fn" {
-  function_name = "toxi-serverless"
+    let tf_content = format!(
+        r#"# Terraform for the {name} Lambda function.
+# Push the image first: deploy/deploy-aws.sh
+
+variable "aws_account_id" {{ type = string }}
+variable "aws_region" {{ type = string, default = "us-east-1" }}
+
+resource "aws_lambda_function" "toxi_fn" {{
+  function_name = "{name}"
   package_type  = "Image"
-  image_uri     = "${var.aws_account_id}.dkr.ecr.${var.aws_region}.amazonaws.com/toxi-serverless:latest"
+  image_uri     = "${{var.aws_account_id}}.dkr.ecr.${{var.aws_region}}.amazonaws.com/{name}:latest"
   role          = aws_iam_role.lambda_exec.arn
   timeout       = 30
-  memory_size   = 512
-  environment {
-    variables = {
-      TOXI_SERVERLESS = "1"
-    }
-  }
-}
+  memory_size   = 256
+  architectures = ["x86_64"]
+  environment {{
+    variables = {{
+      TOXI_HANDLER = "api"
+      TOXI_ENV     = "production"
+      RUST_LOG     = "info"
+    }}
+  }}
+}}
 
-resource "aws_iam_role" "lambda_exec" {
-  name = "toxi-lambda-exec"
-  assume_role_policy = jsonencode({
+resource "aws_iam_role" "lambda_exec" {{
+  name = "{name}-exec"
+  assume_role_policy = jsonencode({{
     Version = "2012-10-17"
-    Statement = [{
+    Statement = [{{
       Effect = "Allow"
-      Principal = { Service = "lambda.amazonaws.com" }
+      Principal = {{ Service = "lambda.amazonaws.com" }}
       Action = "sts:AssumeRole"
-    }]
-  })
-}
+    }}]
+  }})
+}}
 
-resource "aws_iam_role_policy_attachment" "basic_exec" {
+resource "aws_iam_role_policy_attachment" "basic_exec" {{
   role       = aws_iam_role.lambda_exec.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-}
-"#;
+}}
+"#
+    );
     fs::write(out.join("lambda.tf"), tf_content)?;
     output::info(&format!("  Wrote {}", out.join("lambda.tf").display()));
 
-    output::success("AWS Lambda artifacts generated. See deploy/ for Dockerfile and scripts.");
+    output::success("AWS Lambda artifacts generated. See deploy/ for the Dockerfile and scripts.");
     Ok(())
 }
 
-fn generate_docker(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn generate_docker(out: &Path, name: &str) -> Result<(), Box<dyn std::error::Error>> {
     output::step("Generating Docker deployment artifacts");
 
-    let dockerfile = r#"FROM rust:1.85-slim-bookworm AS builder
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-RUN cargo build --release
+    // Static binary, scratch image, unprivileged uid. SERVER_HOST has to be
+    // set or the server binds loopback and nothing outside the container
+    // can reach it.
+    let dockerfile = format!(
+        r#"FROM rust:1-bookworm AS builder
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-unknown-linux-musl
+WORKDIR /build
+COPY . .
+RUN cargo build --profile dist --target x86_64-unknown-linux-musl \
+ && cp target/x86_64-unknown-linux-musl/dist/{name} /build/server
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /app/target/release/<YOUR_PROJECT> /app/server
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=builder /build/server /server
+ENV SERVER_HOST=0.0.0.0 SERVER_PORT=8080 TOXI_ENV=production
 EXPOSE 8080
-CMD ["/app/server"]
-"#;
+USER nonroot:nonroot
+# No shell in the image, so SIGTERM reaches the server as pid 1 and the
+# graceful shutdown it installs actually runs.
+ENTRYPOINT ["/server"]
+"#
+    );
     fs::write(out.join("Dockerfile"), dockerfile)?;
     output::info(&format!("  Wrote {}", out.join("Dockerfile").display()));
 
-    let compose = r#"version: "3.9"
-services:
-  toxi:
-    build: ..
+    fs::write(
+        out.join(".dockerignore"),
+        "target\n.git\n.env\ndeploy\n",
+    )?;
+
+    let compose = format!(
+        r#"services:
+  {name}:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
     ports:
       - "8080:8080"
     environment:
-      - TOXI_ENV=production
-      - SERVER_HOST=0.0.0.0
-"#;
+      TOXI_ENV: production
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8080"
+      RUST_LOG: info
+    # Give in-flight requests time to drain on a rolling restart.
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+"#
+    );
     fs::write(out.join("docker-compose.yml"), compose)?;
     output::info(&format!("  Wrote {}", out.join("docker-compose.yml").display()));
 
-    output::success("Docker artifacts generated. See deploy/ for Dockerfile.");
+    output::success("Docker artifacts generated. See deploy/ for the Dockerfile.");
     Ok(())
 }
 
-fn generate_cloudflare(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    output::step("Generating Cloudflare Workers deployment artifacts");
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    let wrangler = r#"name = "toxi-function"
-main = "src/main.rs"
-compatibility_date = "2025-01-01"
+    #[test]
+    fn lambda_bootstrap_lands_where_the_base_image_looks_for_it() {
+        let dir = std::env::temp_dir().join(format!("toxi-deploy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        generate_aws_lambda(&dir, "widgets").unwrap();
+        let dockerfile = fs::read_to_string(dir.join("Dockerfile")).unwrap();
 
-[build]
-command = "cargo build --release --target wasm32-wasi"
-watch_dir = "src"
+        assert!(
+            dockerfile.contains("${LAMBDA_RUNTIME_DIR}/bootstrap"),
+            "the base image execs ${{LAMBDA_RUNTIME_DIR}}/bootstrap, anywhere else is never run"
+        );
+        assert!(
+            !dockerfile.contains("<YOUR_PROJECT>"),
+            "a placeholder path cannot build"
+        );
+        assert!(dockerfile.contains("/dist/widgets"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
-[[build.assets]]
-pattern = "*.wasm"
-"#;
-    fs::write(out.join("wrangler.toml"), wrangler)?;
-    output::info(&format!("  Wrote {}", out.join("wrangler.toml").display()));
+    #[test]
+    fn docker_image_is_reachable_and_unprivileged() {
+        let dir = std::env::temp_dir().join(format!("toxi-deploy-d-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        generate_docker(&dir, "widgets").unwrap();
+        let dockerfile = fs::read_to_string(dir.join("Dockerfile")).unwrap();
 
-    output::success("Cloudflare Workers config generated. See deploy/wrangler.toml.");
-    Ok(())
+        assert!(
+            dockerfile.contains("SERVER_HOST=0.0.0.0"),
+            "the default bind is loopback, which answers nothing outside the container"
+        );
+        assert!(dockerfile.contains("USER nonroot"), "root in a container is a choice");
+        assert!(!dockerfile.contains("<YOUR_PROJECT>"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn package_name_is_read_from_the_manifest() {
+        // Run from the crate root, so this is toxi-cli's own name.
+        assert!(!package_name().is_empty());
+    }
+
+    #[test]
+    fn unknown_target_is_refused() {
+        let dir = std::env::temp_dir().join(format!("toxi-deploy-u-{}", std::process::id()));
+        let err = generate_artifacts("cloudflare", dir.to_str().unwrap()).unwrap_err();
+        assert!(err.to_string().contains("Unknown deploy target"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

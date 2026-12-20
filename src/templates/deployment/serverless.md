@@ -1,61 +1,88 @@
-## Docker (any platform)
+## AWS Lambda, container image
 
-```dockerfile
-FROM rust:1.85-alpine AS builder
-RUN apk add --no-cache musl-dev
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-RUN cargo build --release --target x86_64-unknown-linux-musl
-
-FROM alpine:3.19
-COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/PROJECT_NAME /bootstrap
-CMD ["/bootstrap"]
-```
+The project ships a `Dockerfile` that builds a static musl binary and lays it
+down as the custom runtime's `bootstrap`.
 
 ```bash
-docker build -t PROJECT_NAME:latest .
-docker run -e TOXI_SERVERLESS=1 -p 8080:8080 PROJECT_NAME:latest
+docker build -t PROJECT_NAME .
 ```
 
-## AWS Lambda
-
-Uses the Lambda Custom Runtime API. Package as a container image:
+Test the image before it leaves the machine. The base image carries AWS's own
+runtime interface emulator, so this is the same protocol the real sandbox
+speaks:
 
 ```bash
-# Build for Lambda's Amazon Linux
-cargo build --release --target x86_64-unknown-linux-musl
+docker run --rm -p 9000:8080 PROJECT_NAME
+curl -XPOST http://localhost:9000/2015-03-31/functions/function/invocations \
+  -d '{"version":"2.0","rawPath":"/api/hello","requestContext":{"http":{"method":"GET"}}}'
+```
 
-# Create bootstrap zip (for zip-based Lambda, not container)
-cp target/x86_64-unknown-linux-musl/release/PROJECT_NAME bootstrap
+Push it and point a function at it:
+
+```bash
+aws ecr get-login-password --region "$AWS_REGION" \
+  | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+docker tag PROJECT_NAME "$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/PROJECT_NAME:latest"
+docker push "$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/PROJECT_NAME:latest"
+```
+
+`infra/aws/` has Terraform for the function, the HTTP API in front of it and
+the execution role.
+
+## AWS Lambda, zip package
+
+A zip deployment wants the binary named `bootstrap` at the root of the
+archive, on the `provided.al2023` runtime.
+
+```bash
+cargo build --profile dist --target x86_64-unknown-linux-musl
+cp target/x86_64-unknown-linux-musl/dist/PROJECT_NAME bootstrap
 zip lambda.zip bootstrap
+aws lambda update-function-code --function-name PROJECT_NAME --zip-file fileb://lambda.zip
 ```
 
-For container-based Lambda, use the Dockerfile in `infra/aws/` and push to ECR.
+For Graviton, build `aarch64-unknown-linux-musl` and set the function's
+architecture to `arm64`.
+
+## Handlers
+
+One binary backs all three triggers. `TOXI_HANDLER` picks which one a given
+function runs:
+
+| `TOXI_HANDLER` | Trigger                                  |
+|----------------|------------------------------------------|
+| `api`          | API Gateway, Function URL, ALB           |
+| `event`        | SQS, EventBridge, Kinesis, Kafka         |
+| `cron`         | EventBridge Scheduler                    |
+
+Three functions off one image, each with its own memory size and timeout.
+
+## Cold start
+
+The binary is paged in on every cold start, so size is latency. The `dist`
+profile is what the Dockerfile builds: fat LTO, one codegen unit, symbols
+stripped. Keep the Cargo features down to what the handlers import, and leave
+work that the first request may not need out of the path before the first
+poll of the runtime API.
 
 ## Google Cloud Run
 
-```dockerfile
-FROM rust:1.85-slim-bookworm AS builder
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-RUN cargo build --release
+Cloud Run runs a server, not a function, so it uses the local path: no
+`AWS_LAMBDA_RUNTIME_API`, so `main` binds and serves.
 
-FROM debian:bookworm-slim
-COPY --from=builder /app/target/release/PROJECT_NAME /server
+```dockerfile
+FROM rust:1-bookworm AS builder
+WORKDIR /app
+COPY . .
+RUN cargo build --profile dist
+
+FROM gcr.io/distroless/cc-debian12
+COPY --from=builder /app/target/dist/PROJECT_NAME /server
+ENV SERVER_HOST=0.0.0.0 SERVER_PORT=8080
 CMD ["/server"]
 ```
 
 ```bash
 gcloud builds submit --tag gcr.io/PROJECT_ID/PROJECT_NAME
 gcloud run deploy PROJECT_NAME --image gcr.io/PROJECT_ID/PROJECT_NAME --port 8080
-```
-
-## Cloudflare Workers
-
-See `infra/cloudflare/wrangler.toml` and run:
-
-```bash
-npx wrangler deploy
 ```

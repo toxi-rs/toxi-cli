@@ -225,55 +225,65 @@ async fn main() -> Result<()> {
 "#
         }
         ProjectType::Serverless => {
-            r#"// Toxi Serverless Function, entry point.
+            r#"// Toxi serverless function.
 //
-// Handlers live in src/handlers/, each file can be independently deployed.
-// main() is for local development only; production uses TOXI_SERVERLESS=1
-// and a cloud runtime adapter (Lambda custom runtime, etc.).
+// One binary, three entry points. TOXI_HANDLER picks which one the sandbox
+// is running, so the same image backs an HTTP function, a queue consumer and
+// a scheduled task.
 //
-// ── Boot sequence ─────────────────────────────────────────────────────
-//   Config  ──>  Router  ──>  Middleware  ──>  Server
-// ──────────────────────────────────────────────────────────────────────
+//   TOXI_HANDLER=api    (default)  API Gateway, Function URL or ALB
+//   TOXI_HANDLER=event             SQS, EventBridge, Kafka
+//   TOXI_HANDLER=cron              EventBridge Scheduler
+//
+// Run it locally and it serves HTTP on the configured port instead.
 
 mod handlers;
 mod core;
 mod config;
 
 use toxi::prelude::*;
-use tracing::info;
 
-#[tokio::main]
+/// Routes for the HTTP handler. Shared by the Lambda path and local dev so
+/// the two cannot drift.
+fn router() -> Router {
+    let mut router = Router::new();
+    router.get("/health", handlers::api::health);
+    router.get("/api/hello", handlers::api::handle);
+    router
+}
+
+// One thread. A function sandbox runs one invocation at a time, and every
+// extra thread is an allocator arena the sandbox pays for.
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "info".into()),
         )
+        .with_target(false)
         .init();
 
-    // Production mode: the cloud runtime adapter is expected to invoke
-    // handlers::api::handle or other handler fns directly. We just block.
-    if std::env::var("TOXI_SERVERLESS").is_ok() {
-        info!("Serverless function initialised, waiting for runtime adapter");
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
-        }
+    if toxi::serverless::in_lambda() {
+        let which = std::env::var("TOXI_HANDLER").unwrap_or_else(|_| "api".into());
+        return match which.as_str() {
+            "api" => toxi::serverless::serve(router()).await,
+            "event" => toxi::serverless::serve_events(handlers::event::invoke).await,
+            "cron" => toxi::serverless::serve_events(handlers::cron::invoke).await,
+            other => {
+                let msg = format!("TOXI_HANDLER={other} is not one of api, event, cron");
+                toxi::serverless::report_init_error(&msg).await;
+                Err(Error::InternalServerError(msg))
+            }
+        };
     }
 
-    info!("Starting local development server");
+    let config = config::load();
+    let addr = format!("{}:{}", config.server.host, config.server.port);
+    tracing::info!("local server on http://{addr}");
 
-    // ── 2. Router ──────────────────────────────────────────────────────
-    let config = toxi::config::Config::default();
-    let mut app = Application::new(config);
-
-    // Mount each HTTP handler under its route for local testing.
-    app.router_mut().get("/api/hello", handlers::api::handle);
-
-    // Event and cron handlers have no HTTP trigger locally;
-    // call them from tests or via the tinker REPL.
-
-    // ── 3. Middleware ──  4. Server ────────────────────────────────────
-    app.run().await
+    // One accept loop locally too, so what you test is what deploys.
+    Server::new(router()).workers(1).listen(addr.as_str()).await
 }
 "#
         }
