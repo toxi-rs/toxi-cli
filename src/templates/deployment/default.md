@@ -1,22 +1,34 @@
 ## Docker
 
-```dockerfile
-FROM rust:1.85-slim-bookworm AS builder
-WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-RUN cargo build --release
+A static binary on a distroless base: around 12 MB, no shell, no package
+manager, and an unprivileged uid.
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /app/target/release/PROJECT_NAME /app/server
+```dockerfile
+FROM rust:1-bookworm AS builder
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/* \
+ && rustup target add x86_64-unknown-linux-musl
+WORKDIR /build
+COPY . .
+RUN cargo build --profile dist --target x86_64-unknown-linux-musl \
+ && cp target/x86_64-unknown-linux-musl/dist/PROJECT_NAME /build/server
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=builder /build/server /service
+# The default bind is loopback, which answers nothing from outside the
+# container.
+ENV SERVER_HOST=0.0.0.0 SERVER_PORT=8080 TOXI_ENV=production
 EXPOSE 8080
-CMD ["/app/server"]
+USER nonroot:nonroot
+# ENTRYPOINT, not a shell wrapper: the server is pid 1 and SIGTERM
+# reaches it, so the graceful shutdown it installs actually runs.
+ENTRYPOINT ["/service"]
 ```
 
 ```bash
 docker build -t PROJECT_NAME:latest .
-docker run -p 8080:8080 -e SERVER_HOST=0.0.0.0 PROJECT_NAME:latest
+docker run -p 8080:8080 PROJECT_NAME:latest
 ```
 
 ## AWS ECS / App Runner
@@ -56,6 +68,10 @@ spec:
       labels:
         app: PROJECT_NAME
     spec:
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
       containers:
       - name: server
         image: PROJECT_NAME:latest
@@ -66,6 +82,17 @@ spec:
           value: "0.0.0.0"
         - name: TOXI_ENV
           value: "production"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        livenessProbe:
+          httpGet: { path: /healthz, port: 8080 }
+          periodSeconds: 10
+        readinessProbe:
+          httpGet: { path: /readyz, port: 8080 }
+          periodSeconds: 2
 ---
 apiVersion: v1
 kind: Service
@@ -76,6 +103,30 @@ spec:
     app: PROJECT_NAME
   ports:
   - port: 8080
+```
+
+### Rolling restarts without dropped requests
+
+Three things have to line up, and any one of them missing shows up as a
+handful of 502s on every deploy.
+
+1. **Readiness fails first.** A SIGTERM handler flips readiness off the
+   moment the signal lands, so the next probe takes this instance out of
+   the Service.
+2. **The listener outlives the probe.** `Server::drain_delay` keeps
+   accepting for a few seconds after the signal. Without it the socket
+   closes while the load balancer is still sending work, and what it sends
+   is refused. Make it longer than `periodSeconds * failureThreshold`.
+3. **The pod outlives the drain.** `terminationGracePeriodSeconds` has to
+   exceed `drain_delay` plus `shutdown_timeout`, or Kubernetes sends
+   SIGKILL partway through.
+
+```rust
+Server::new(service)
+    .drain_delay(Duration::from_secs(5))
+    .shutdown_timeout(Duration::from_secs(25))
+    .listen(addr)
+    .await
 ```
 
 ## Railway

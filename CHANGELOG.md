@@ -8,8 +8,13 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ## 4.0.0 - 2026-12-18
 
+### Fixed
+
+- `toxi new <name>` without `--type` opened an interactive menu unconditionally, so in CI, a Dockerfile or anything else without a terminal it failed with `IO error: not a terminal` and said nothing about the flag that would have worked. It now detects a non-interactive stdin and exits with a message naming `--type`, listing every value it takes and showing a working command. The menu is unchanged where there is a terminal. The invalid-value message lists the same set, from the same place.
+
 ### Added
 
+- `toxi new --type microservice` scaffolds what a deployment actually asks for: `/healthz` and `/readyz` that answer different questions, a SIGTERM handler that fails readiness before the listener closes, `drain_delay` and `shutdown_timeout` read from the environment, settings from env vars, JSON logs behind `LOG_FORMAT=json`, request ids propagated through `RequestIdLayer` under `LoggerLayer`, a `clients.rs` with a deadline on every outbound call and a retry that fires on connection refused and not on a timeout, the `grpc` feature on for the hops between services, a Dockerfile that produces a 12 MB distroless image running as `nonroot`, and `k8s/deployment.yaml` with the probes, the grace period and the drain lined up.
 - `toxi new --type serverless` scaffolds a function that runs on Lambda. `main.rs` polls the runtime API when `AWS_LAMBDA_RUNTIME_API` is set and serves HTTP otherwise, `TOXI_HANDLER` picks between the api, event and cron entry points so one image backs three functions, and the project ships a `Dockerfile` that builds a static musl binary into `${LAMBDA_RUNTIME_DIR}/bootstrap` on `provided.al2023`. The generated test drives an API Gateway payload through the router without AWS. The function runs on a current-thread runtime with one accept loop, tokio is cut to the five features the handlers use, and the `dist` profile strips symbols and optimises for size: 2.87 MB static binary, 2.2 MB resident, 1.3 ms from exec to the first poll of the runtime API, measured against AWS's runtime interface emulator.
 
 - `toxi new <name> --type bare`, also spelled `byo`, and the fifth entry in the interactive menu. It scaffolds `toxi = { version = "4", default-features = false }` and one `src/main.rs`: no ORM dependency, no models directory, no migrations or seeds directory, no `[database]` section in `toxi.toml`, and no `toxi migrate` in the next steps. The generated `main.rs` shows the three handler return types, and the Cargo.toml says where to add the data layer you actually want.

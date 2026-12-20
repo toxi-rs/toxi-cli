@@ -74,12 +74,14 @@ async fn main() -> Result<()> {
         ProjectType::Microservice => {
             r#"// Microservice entry point.
 //
-// Focused, independently-deployable service with HTTP handlers,
-// event consumers, and queue workers. No MVC boilerplate.
+// Independently deployable, configured from the environment, and a client
+// to the services behind it as well as a server to the ones in front.
 //
 // ── Boot sequence ─────────────────────────────────────────────────────
-//   Config  ──>  Router  ──>  Middleware  ──>  Server
+//   Config  ──>  Clients  ──>  Router  ──>  Middleware  ──>  Server
 // ──────────────────────────────────────────────────────────────────────
+
+use std::time::Duration;
 
 use toxi::prelude::*;
 use tracing::info;
@@ -90,31 +92,51 @@ mod events;
 mod queues;
 mod models;
 mod config;
+mod clients;
+mod health;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info".into()),
-        )
-        .init();
+    config::init_tracing();
 
     // ── 1. Config ──────────────────────────────────────────────────────
-    let config = Config::load()
-        .map_err(|e| Error::InternalServerError(e.to_string()))?;
+    let settings = config::Settings::from_env()?;
 
-    // Start background queue consumers before accepting HTTP traffic.
+    // ── 2. Clients ─────────────────────────────────────────────────────
+    // Built once at boot. A client built per request opens a connection
+    // per request, which is how a service gets slower under load.
+    let clients = clients::Clients::connect(&settings)?;
+
+    // Consumers start before the port opens, so nothing is accepted that
+    // the service cannot finish.
     queues::register().await;
 
-    // ── 2. Router ──────────────────────────────────────────────────────
-    let mut app = Application::new(config);
-    handlers::routes(app.router_mut());
+    // ── 3. Router ──────────────────────────────────────────────────────
+    let mut router = Router::new();
+    health::routes(&mut router);
+    handlers::routes(&mut router, clients);
 
-    // ── 3. Middleware ──  4. Server ────────────────────────────────────
-    info!("Microservice listening on http://{}:{}",
-        app.config().server.host, app.config().server.port);
-    app.run().await
+    // ── 4. Middleware ──────────────────────────────────────────────────
+    // RequestIdLayer outside the logger, so every access line carries the
+    // id, and so handlers can read it and pass it on.
+    let service = ServiceBuilder::new()
+        .layer(RequestIdLayer::new())
+        .layer(LoggerLayer)
+        .service(router);
+
+    // Readiness starts failing the moment SIGTERM lands, while the socket
+    // stays open for drain_delay. That pair is what makes a rolling
+    // restart invisible: the load balancer sees the failing probe and
+    // routes away before the listener closes.
+    health::fail_readiness_on_sigterm();
+
+    // ── 5. Server ──────────────────────────────────────────────────────
+    info!(addr = %settings.addr, "listening");
+    Server::new(service)
+        .drain_delay(Duration::from_secs(settings.drain_seconds))
+        .shutdown_timeout(Duration::from_secs(settings.shutdown_seconds))
+        .listen(settings.addr.as_str())
+        .await
 }
 "#
         }

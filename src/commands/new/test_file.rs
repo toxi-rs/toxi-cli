@@ -71,38 +71,36 @@ fn the_reply_is_shaped_the_way_api_gateway_wants_it() {
     assert_eq!(out["body"], r#"{"status":"ok"}"#);
 }
 "##,
-        ProjectType::Microservice => r#"use toxi_testing::{TestRequest, TestResponse, test_router};
+        ProjectType::Microservice => r#"use toxi_testing::{test_router, TestRequest, TestResponse};
 use toxi::prelude::*;
 
+/// Liveness and readiness answer different questions, so a test that
+/// treats them as one endpoint proves nothing.
 #[tokio::test]
-async fn test_health_check() {
+async fn liveness_is_not_readiness() {
     let mut router = Router::new();
-    router.get("/health", |_req: Request| async {
+    router.get("/healthz", |_req: Request| async {
         Response::json_val(json!({"status": "ok"}))
     });
-
-    let mut server = test_router(router);
-    let req = TestRequest::get("/health").build_toxi();
-    let resp = server.call(req).await.unwrap();
-    let test_resp = TestResponse::from_toxi_response(resp).await;
-    assert!(test_resp.is_success());
-}
-
-#[tokio::test]
-async fn test_status_endpoint() {
-    let mut router = Router::new();
-    router.get("/api/v1/status", |_req: Request| async {
-        Response::json_val(json!({
-            "service": "microservice",
-            "status": "ok"
-        }))
+    router.get("/readyz", |_req: Request| async {
+        Response::json_val(json!({"ready": false}))
+            .with_status(StatusCode::SERVICE_UNAVAILABLE)
     });
 
     let mut server = test_router(router);
-    let req = TestRequest::get("/api/v1/status").build_toxi();
-    let resp = server.call(req).await.unwrap();
-    let test_resp = TestResponse::from_toxi_response(resp).await;
-    assert!(test_resp.is_success());
+
+    let resp = server
+        .call(TestRequest::get("/healthz").build_toxi())
+        .await
+        .unwrap();
+    assert!(TestResponse::from_toxi_response(resp).await.is_success());
+
+    // Draining: still alive, must not be sent traffic.
+    let resp = server
+        .call(TestRequest::get("/readyz").build_toxi())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
 "#,
         _ => r#"use toxi_testing::{TestRequest, TestResponse, test_router};

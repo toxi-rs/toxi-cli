@@ -40,14 +40,18 @@ Handlers can return:
 ├── toxi.toml      # Framework + provider config
 └── .env.example"#,
         ProjectType::Microservice => r#"├── src/
-│   ├── main.rs        # Entry point with HTTP + queue startup
+│   ├── main.rs        # Config, clients, router, middleware, server
+│   ├── health.rs      # /healthz and /readyz, and the drain switch
+│   ├── clients.rs     # Outbound calls, with deadlines and one retry
 │   ├── handlers/      # HTTP handlers (thin, delegate to core)
 │   ├── core/          # Domain logic and business rules
 │   ├── events/        # Event publishers / subscribers
 │   ├── queues/        # Message consumer workers
 │   ├── models/        # Data / domain models
-│   └── config/        # Service configuration
-├── toxi.toml       # Framework configuration
+│   └── config/        # Settings from the environment, and logging
+├── Dockerfile         # Static binary on distroless, non-root
+├── k8s/               # Deployment and Service, probes wired up
+├── toxi.toml          # Framework configuration
 ├── migrations/        # SQL migration files
 ├── seeds/             # Database seed files
 └── tests/             # Integration tests"#,

@@ -172,7 +172,6 @@ pub fn create_project(
             fs::create_dir(src_path.join("queues"))?;
             fs::create_dir(src_path.join("models"))?;
             fs::create_dir(src_path.join("config"))?;
-            fs::create_dir(src_path.join("utils"))?;
             fs::create_dir(project_path.join("tests"))?;
             fs::create_dir(project_path.join("migrations"))?;
             fs::create_dir(project_path.join("seeds"))?;

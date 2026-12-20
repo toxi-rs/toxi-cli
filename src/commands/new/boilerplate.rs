@@ -22,7 +22,7 @@ pub(super) fn create_boilerplate(path: &Path, name: &str, p_type: ProjectType) -
     }
 
     if matches!(p_type, ProjectType::Microservice) {
-        return create_microservice_boilerplate(path);
+        return create_microservice_boilerplate(path, name);
     }
 
     // Standard non-serverless: module barrels, routes, assets.

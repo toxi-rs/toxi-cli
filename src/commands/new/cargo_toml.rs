@@ -22,11 +22,12 @@ pub(super) fn create_cargo_toml(path: &Path, name: &str, p_type: ProjectType) ->
             "",
         ),
         ProjectType::Microservice => (
-            "all features except templates (use fullstack if you need HTML)",
-            r#"default-features = false, features = ["database", "auth", "queue", "cache", "realtime", "mail", "storage", "graphql", "plugin", "security", "utils"]"#,
+            "service-shaped: no templates, plus gRPC for the hops between services",
+            r#"default-features = false, features = ["database", "auth", "queue", "cache", "realtime", "mail", "storage", "graphql", "plugin", "security", "utils", "grpc"]"#,
             r#"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }"#,
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+prost = "0.13""#,
         ),
         ProjectType::Bare => (
             "none. HTTP, routing and extractors only, so the data layer is yours",
