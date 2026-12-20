@@ -192,7 +192,10 @@ pub fn apply_run_env(command: &mut Command, options: &RunOptions) {
     if let Some(port) = options.port {
         command.env("SERVER_PORT", port.to_string());
     }
-    if let Some(environment) = &options.env {
-        command.env("TOXI_ENV", environment);
-    }
+    // dev defaults to development, so the debug error page shows up here
+    // and not on a server that simply never set the variable
+    match &options.env {
+        Some(environment) => command.env("TOXI_ENV", environment),
+        None => command.env("TOXI_ENV", "development"),
+    };
 }
