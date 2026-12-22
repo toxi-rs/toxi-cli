@@ -52,22 +52,38 @@ fn patch_section() -> String {
     ];
     let mut section = String::from("\n[patch.crates-io]\n");
     for (krate, dir) in &crates {
-        // Split-repo checkouts have no sibling crate dirs; only patch
-        // crates present on disk so generated projects fall back to
-        // published crates.io versions elsewhere.
-        if !root.join(dir).join("Cargo.toml").exists() {
-            continue;
-        }
-        let path = root.join(dir).display().to_string();
-        section.push_str(&format!("{krate} = {{ path = \"{path}\" }}\n"));
+        // A split-repo checkout has no sibling directories. The 4 series
+        // is unpublished, so falling through to crates.io leaves the
+        // generated project unresolvable; point it at the repo instead.
+        let entry = if root.join(dir).join("Cargo.toml").exists() {
+            format!("{krate} = {{ path = \"{}\" }}\n", root.join(dir).display())
+        } else {
+            format!(
+                "{krate} = {{ git = \"https://github.com/toxi-rs/{krate}.git\", branch = \"main\" }}\n"
+            )
+        };
+        section.push_str(&entry);
     }
     section
 }
 
+/// Puts the working directory back however the test ends. Without this a
+/// panic leaves the process inside a tempdir that is about to be deleted,
+/// and every later test fails on `current_dir` instead of on its own work.
+struct Cwd(PathBuf);
+
+impl Drop for Cwd {
+    fn drop(&mut self) {
+        let _ = std::env::set_current_dir(&self.0);
+    }
+}
+
 fn run_test(p_type: ProjectType) {
-    let _guard = CWD_GUARD.lock().expect("cwd test lock");
+    // A failing test poisons the lock. Taking the inner guard anyway keeps
+    // one failure from reading as five, with the real one buried.
+    let _guard = CWD_GUARD.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().expect("tempdir");
-    let original = std::env::current_dir().expect("current_dir");
+    let _cwd = Cwd(std::env::current_dir().expect("current_dir"));
     std::env::set_current_dir(dir.path()).expect("chdir");
 
     let name = match p_type {
@@ -94,8 +110,6 @@ fn run_test(p_type: ProjectType) {
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
-
-    std::env::set_current_dir(original).expect("restore cwd");
 
     assert!(
         output.status.success(),
