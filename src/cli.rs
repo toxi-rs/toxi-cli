@@ -41,10 +41,11 @@ pub enum Commands {
     New {
         /// Project name
         name: String,
-        /// Project type (api, fullstack, microservice, serverless)
+        /// Project type: api, fullstack, microservice, serverless, bare
         #[arg(short = 't', long = "project-type", visible_alias = "type")]
         project_type: Option<String>,
-        /// Template alias for project type (api, web, fullstack, minimal, microservice, serverless)
+        /// The same thing under another name. Aliases: web = fullstack,
+        /// minimal = api, byo = bare
         #[arg(long)]
         template: Option<String>,
         /// Comma-separated feature list accepted for compatibility with published docs
@@ -111,12 +112,16 @@ pub enum Commands {
     Doctor,
     /// Production build
     Build {
+        /// Build with the release profile
         #[arg(short, long)]
         release: bool,
+        /// Build with a named profile, such as dist. Overrides --release
         #[arg(long)]
         profile: Option<String>,
+        /// Target triple to cross compile for
         #[arg(long)]
         target: Option<String>,
+        /// Comma separated features to enable
         #[arg(long)]
         features: Option<String>,
         /// Build all features
@@ -137,6 +142,7 @@ pub enum Commands {
         /// Path to Cargo.toml
         #[arg(long)]
         manifest_path: Option<String>,
+        /// Pass -v to cargo
         #[arg(short = 'v', long)]
         verbose: bool,
     },
@@ -145,21 +151,28 @@ pub enum Commands {
         /// Address to bind to (host:port)
         #[arg(short, long)]
         addr: Option<String>,
+        /// Host passed to the project as SERVER_HOST
         #[arg(long)]
         host: Option<String>,
+        /// Port passed to the project as SERVER_PORT
         #[arg(long)]
         port: Option<u16>,
+        /// Environment passed to the project as TOXI_ENV. Defaults to development
         #[arg(long)]
         env: Option<String>,
         /// Run a specific binary target instead of the default
         #[arg(long)]
         bin: Option<String>,
+        /// Paths to watch, replacing the default set. Repeatable
         #[arg(long = "watch")]
         watch: Vec<String>,
+        /// Extra substrings to ignore, on top of target, node_modules and .git
         #[arg(long = "ignore")]
         ignore: Vec<String>,
+        /// Hot reload, which is already the default
         #[arg(long = "hot-reload")]
         hot_reload: bool,
+        /// Build and run once, with no watcher
         #[arg(long = "no-hot-reload", conflicts_with = "hot_reload")]
         no_hot_reload: bool,
     },
@@ -188,7 +201,7 @@ pub enum Commands {
     },
     /// Generate deployment artifacts for serverless/container targets
     Deploy {
-        /// Target platform (aws-lambda, docker)
+        /// Target platform: aws-lambda or docker
         #[arg(short, long, default_value = "aws-lambda")]
         target: String,
         /// Output directory for artifacts
