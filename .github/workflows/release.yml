@@ -59,13 +59,36 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
+      # The 4 series is unpublished, so the sibling crates come from git.
+      # This cannot live in the manifest: a path patch is a hard error when
+      # CI checks out one crate on its own, and a git patch in the manifest
+      # would follow the crate to crates.io. Drop this step, and put
+      # --locked back on the build, once 4.0.0 is on crates.io.
+      - name: Resolve the sibling crates from git
+        shell: bash
+        run: |
+          mkdir -p .cargo
+          cat > .cargo/config.toml <<'EOF'
+          [patch.crates-io]
+          toxi-auth = { git = "https://github.com/toxi-rs/toxi-auth.git", branch = "main" }
+          toxi-config = { git = "https://github.com/toxi-rs/toxi-config.git", branch = "main" }
+          toxi-core = { git = "https://github.com/toxi-rs/toxi-core.git", branch = "main" }
+          toxi-db = { git = "https://github.com/toxi-rs/toxi-db.git", branch = "main" }
+          toxi-macros = { git = "https://github.com/toxi-rs/toxi-macros.git", branch = "main" }
+          toxi-middleware = { git = "https://github.com/toxi-rs/toxi-middleware.git", branch = "main" }
+          toxi-queue = { git = "https://github.com/toxi-rs/toxi-queue.git", branch = "main" }
+          toxi-utils = { git = "https://github.com/toxi-rs/toxi-utils.git", branch = "main" }
+          EOF
+
       # musl targets need the musl libc toolchain to link.
       - name: Install musl tools
         if: matrix.musl
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
+      # No --locked: the committed lockfile resolves the siblings by path
+      # for a local build, and the patch above resolves them by git here.
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        run: cargo build --release --target ${{ matrix.target }}
 
       - name: Package (unix)
         if: runner.os != 'Windows'
