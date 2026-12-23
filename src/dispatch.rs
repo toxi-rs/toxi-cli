@@ -5,7 +5,6 @@ use std::process::Command;
 
 use crate::cli::{Generator, QueueCommand};
 use crate::commands;
-use crate::commands::output::{build_failed, build_success, header, info};
 
 pub fn run_generator(generator: Generator) -> std::result::Result<(), Box<dyn std::error::Error>> {
     match generator {
@@ -95,78 +94,6 @@ pub async fn run_queue_command(
     Ok(())
 }
 
-pub struct BuildOptions {
-    pub release: bool,
-    pub profile: Option<String>,
-    pub target: Option<String>,
-    pub features: Option<String>,
-    pub all_features: bool,
-    pub no_default_features: bool,
-    pub out_dir: Option<String>,
-    pub frozen: bool,
-    pub locked: bool,
-    pub manifest_path: Option<String>,
-    pub verbose: bool,
-}
-
-pub fn build_project(opts: BuildOptions) -> Result<(), Box<dyn std::error::Error>> {
-    header("Building Toxi project");
-
-    let mut command = Command::new("cargo");
-    command.arg("build");
-
-    if let Some(profile) = opts.profile {
-        command.arg("--profile").arg(profile);
-    } else if opts.release {
-        command.arg("--release");
-        info("Building in release mode");
-    }
-
-    if let Some(target) = opts.target {
-        command.arg("--target").arg(target);
-    }
-
-    if let Some(features) = opts.features {
-        command.arg("--features").arg(features);
-    }
-    if opts.all_features {
-        command.arg("--all-features");
-    }
-    if opts.no_default_features {
-        command.arg("--no-default-features");
-    }
-
-    if let Some(out_dir) = opts.out_dir {
-        command.arg("--out-dir").arg(out_dir);
-    }
-
-    if opts.frozen {
-        command.arg("--frozen");
-    }
-    if opts.locked {
-        command.arg("--locked");
-    }
-
-    if let Some(manifest_path) = opts.manifest_path {
-        command.arg("--manifest-path").arg(manifest_path);
-    }
-
-    if opts.verbose {
-        command.arg("-v");
-    }
-
-    let status = command
-        .status()
-        .map_err(|err| Box::new(std::io::Error::other(err.to_string())) as Box<dyn std::error::Error>)?;
-
-    if status.success() {
-        build_success("Compilation completed successfully");
-        Ok(())
-    } else {
-        build_failed("Cargo build process returned errors");
-        Err("Build failed".into())
-    }
-}
 
 fn resolve_run_options(
     addr: Option<String>,

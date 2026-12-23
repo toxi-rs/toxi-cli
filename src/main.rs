@@ -7,9 +7,8 @@ mod dispatch;
 
 use cli::{Cli, Commands, MigrateCommand, ProcessAction, SeedCommand};
 use commands::output::{compile_error, error, init_colors, runtime_error};
-use dispatch::{
-    build_project, dev_command, run_generator, run_queue_command, serve_command, BuildOptions,
-};
+use commands::build::{build_project, BuildOptions};
+use dispatch::{dev_command, run_generator, run_queue_command, serve_command};
 
 #[tokio::main]
 async fn main() {
