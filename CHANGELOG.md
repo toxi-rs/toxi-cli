@@ -10,6 +10,13 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- `toxi queue work`, `list`, `dlq` and `clear` talk to the queue the application talks to. Each built a fresh in-process `Queue::memory()` for the length of the command, never read `[queue]` from `toxi.toml` and never opened a connection, so `list` and `dlq` reported on a queue that had existed for a few milliseconds and always came back empty, and `clear` emptied that and reported success. They now build the configured backend, Redis or Postgres, and `list` counts rows in the store rather than printing this process's own gauges: against a Redis queue holding six jobs it reported pending 0, running 0, dead letter 0, and now reports 4, 1 and 1. A `driver` of `"memory"`, or no `[queue]` section, is reported as unconfigured and exits 1, since a queue inside one process is nothing another process can read.
+
+- `toxi build --out-dir <dir>` works. The flag was passed through to cargo, which has renamed it, so the build stopped at `error: unexpected argument '--out-dir' found`. Passing the new name instead would not have helped: `--artifact-dir` is still nightly only, so on a stable toolchain it fails with `the --artifact-dir flag is unstable`. `toxi build` now does the copy itself, reading what cargo reports building off its JSON message stream and copying the binaries and loadable libraries of the packages in the tree. Diagnostics are unchanged, since those come back on stderr.
+
+- `toxi run <file.rs>` runs a standalone script. The temporary project it builds pinned `toxi` to the CLI's own version with the sibling crates at `"*"`, all from crates.io, and the 4 series is not published, so every standalone run died at the resolver with `failed to select a version for the requirement toxi = "^4.0.0"`. The generated manifest now carries a `[patch.crates-io]` section pointing each toxi crate at its repository, the same patch the CI workflow and the scaffold tests use, with a comment saying it comes out once 4.0.0 is published.
+- `toxi run` prints the version it actually is. The banner was a hardcoded `Toxi Runner v3.1.0` on a 4.0.0 binary.
+
 - `toxi new <name>` without `--type` opened an interactive menu unconditionally, so in CI, a Dockerfile or anything else without a terminal it failed with `IO error: not a terminal` and said nothing about the flag that would have worked. It now detects a non-interactive stdin and exits with a message naming `--type`, listing every value it takes and showing a working command. The menu is unchanged where there is a terminal. The invalid-value message lists the same set, from the same place.
 
 ### Added

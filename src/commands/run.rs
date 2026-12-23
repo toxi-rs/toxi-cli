@@ -52,7 +52,7 @@ pub fn run_file(file: &str, extra_deps: Option<&str>) -> Result<(), Box<dyn std:
         return Err("File must be a .rs file".into());
     }
 
-    output::header("Toxi Runner v3.1.0");
+    output::header(&format!("Toxi Runner v{}", env!("CARGO_PKG_VERSION")));
     output::debug(&format!("Executing file: {}", file_path.display()));
 
     // Check if we're inside a Cargo project
@@ -170,6 +170,14 @@ fn run_standalone(
         ("serde_json".into(),         "\"1\"".into()),
     ];
 
+    // Before --deps can add to the list: only these are patched, since a
+    // crate the user named is not ours to point at a repository.
+    let toxi_crates: Vec<String> = deps
+        .iter()
+        .map(|(name, _)| name.clone())
+        .filter(|name| name == "toxi" || name.starts_with("toxi-"))
+        .collect();
+
     // Parse extra dependencies
     if let Some(extra) = extra_deps {
         for dep in extra.split(',') {
@@ -209,11 +217,12 @@ edition = "2021"
 
 [dependencies]
 {}
-"#,
+{}"#,
         deps.iter()
             .map(|(name, version)| format!("{} = {}", name, version))
             .collect::<Vec<_>>()
-            .join("\n")
+            .join("\n"),
+        patch_section(&toxi_crates)
     );
 
     // Only write Cargo.toml if it changed (avoids cargo re-resolving deps).
@@ -246,6 +255,23 @@ edition = "2021"
 
     output::success("Completed successfully");
     Ok(())
+}
+
+/// Point every toxi crate at its repository.
+///
+/// The 4 series is not on crates.io, so a plain version requirement does
+/// not resolve and the script never gets as far as compiling. Delete this
+/// once 4.0.0 is published and the versions above will resolve on their
+/// own. The same patch is in `.github/workflows/ci.yml` and in the
+/// scaffold tests, for the same reason.
+fn patch_section(names: &[String]) -> String {
+    let mut out = String::from("\n[patch.crates-io]\n");
+    for name in names {
+        out.push_str(&format!(
+            "{name} = {{ git = \"https://github.com/toxi-rs/{name}.git\", branch = \"main\" }}\n"
+        ));
+    }
+    out
 }
 
 /// Get the cache base directory for standalone script builds.

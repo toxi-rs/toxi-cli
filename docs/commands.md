@@ -215,20 +215,28 @@ A `cargo build` with the flags passed through, and the linker and job count
 tuning described in the README. `--profile` and `--release` are the same
 switch: a named profile wins and `--release` is not also passed.
 
-`--out-dir` is passed straight through to cargo as `--out-dir`. Cargo has
-since renamed that flag, so on a current toolchain the build stops at the
-argument:
+`--out-dir` collects the build into a directory, creating it if it is not
+there:
 
 ```text
 $ toxi build --out-dir out
 Building Toxi project
-error: unexpected argument '--out-dir' found
+ℹ Copied 1 artifact(s) to out
 
-  tip: a similar argument exists: '--artifact-dir'
+Build succeeded:
+  Compilation completed successfully
+$ ls out
+app
 ```
 
-Copy the binary out of `target/<profile>/` yourself, or call
-`cargo build --artifact-dir` directly.
+The copy is done here rather than by cargo. Cargo's own flag for it is
+`--artifact-dir` and is still nightly only, so `toxi build` asks cargo for
+its JSON message stream and copies what it reports building. Diagnostics
+are unaffected: they come back on stderr rendered as usual.
+
+What is collected is the binaries, and any `cdylib` or `staticlib`, of the
+packages in your tree. A dependency out of the registry or a git checkout
+that happens to build a loadable library is left where it is.
 
 The scaffolded manifests carry a `dist` profile with fat LTO, one codegen
 unit and `panic = "abort"`, which is the one to ship:
@@ -499,34 +507,49 @@ Options:
 `work` takes `-w, --workers <N>`, default 4. The hidden aliases are
 `toxi queue:work`, `queue:list`, `queue:dlq` and `queue:clear`.
 
+All four open the queue the application uses, built from `[queue]` in
+`toxi.toml`: `driver = "redis"` with a `redis_url`, or
+`driver = "postgres"` against `[database] url`. The queue is named `jobs`.
+
 ```text
 $ toxi queue list
 📊 Queue Statistics
 
 ┌─────────────────────────────────────┐
-│ Queue Statistics                    │
+│ In the queue                        │
 ├─────────────────────────────────────┤
-│ Total Enqueued:                   0 │
-│ Total Processed:                  0 │
-│ Total Failed:                     0 │
-│ Total Retried:                    0 │
-├─────────────────────────────────────┤
-│ Pending:                          0 │
-│ Running:                          0 │
-│ Dead Letter:                      0 │
+│ Pending:                          4 │
+│ Running:                          1 │
+│ Dead Letter:                      1 │
 └─────────────────────────────────────┘
 ```
 
-All four build a fresh in-process memory queue, `Queue::memory()`, for the
-duration of the command. They do not read `[queue]` from `toxi.toml` and do
-not connect to Redis, so `list` and `dlq` report on a queue that has only
-ever existed inside that invocation and always come back empty, and `clear`
-clears it. `work` starts workers against the same in-process queue, which
-is useful as a smoke test of the worker loop and is not how you run jobs in
-production: start the worker from your own binary, against the queue your
-application enqueues to.
+The three figures are counted in Redis or Postgres, so they cover every
+worker on the queue rather than this one command. The lifetime counters on
+`QueueStats` are not shown: they count what one process did, and this
+process has just started.
 
-`clear` asks first and takes `y`:
+`driver = "memory"`, or no `[queue]` section at all, is reported as
+unconfigured and the command exits 1. A memory queue lives inside one
+process, so there would be nothing for another process to read:
+
+```text
+$ toxi queue list
+✗ No shared queue is configured: [queue] driver is "memory". A memory queue
+  lives inside one process, so this command would have nothing to read. Set
+  [queue] driver to "redis" or "postgres" in toxi.toml.
+$ echo $?
+1
+```
+
+`work` runs workers against that same configured queue. It dispatches
+through a registry it has no way to populate, so a job type defined in your
+application is not something this command can run: it is a way to drain or
+watch a queue, and the worker you ship is the one you start from your own
+binary.
+
+`clear` empties the queue and leaves the dead letter queue alone, which is
+what `Queue::clear` does on every backend. It asks first and takes `y`:
 
 ```text
 ⚠️  Are you sure you want to clear all pending jobs? (y/N):
@@ -620,25 +643,26 @@ and, if there is a `src/lib.rs`, your crate.
 **Outside one**, a temporary project is built in `~/.cache/toxi-run/`, in a
 directory keyed by a hash of the dependency list, so a second run with the
 same dependencies reuses the build. That project depends on `toxi` at the
-CLI's own version and on every `toxi-*` crate at `"*"`, all from crates.io,
-plus `tokio`, `serde` and `serde_json`.
-
-That last point matters while 4.0.0 is unpublished: a standalone script
-cannot resolve its dependencies and the run fails at the resolver.
+CLI's own version and on every `toxi-*` crate at `"*"`, plus `tokio`,
+`serde` and `serde_json`, so a script can `use toxi::...` with nothing to
+declare.
 
 ```text
 $ toxi run hello.rs
-Toxi Runner v3.1.0
+Toxi Runner v4.0.0
 ℹ Running in standalone mode
 ℹ Running hello.rs (standalone)
-error: failed to select a version for the requirement `toxi = "^4.0.0"`
-candidate versions found which didn't match: 3.2.2, 3.2.1, 3.2.0, ...
-location searched: crates.io index
-✗ Script exited with status: exit status: 101
+hello from a toxi script
+✓ Completed successfully
 ```
 
-Until 4.0.0 is on crates.io, run scripts from inside a project, where the
-project's own resolution applies.
+While the 4 series is unpublished, the generated manifest carries a
+`[patch.crates-io]` section pointing each toxi crate at its repository on
+the `main` branch, which is how the version requirements resolve. The same
+patch is in the CI workflow and in the scaffold tests. It comes out once
+4.0.0 is on crates.io, and the versions resolve on their own. The first
+run of a given dependency set therefore clones those repositories and is
+slow; the cache makes later runs fast.
 
 `--deps` adds crates: `--deps chrono` takes the newest, `--deps serde@1.0`
 pins. The dependency set is part of the cache key, so changing it builds a
