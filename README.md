@@ -142,11 +142,11 @@ fat LTO, one codegen unit and `panic = "abort"` for the binary you ship.
 
 ## Versions
 
-The CLI pins the 4 line of toxi-core, toxi-db, toxi-auth, toxi-config,
-toxi-middleware and toxi-queue, so a project it scaffolds is a 4.x project.
-A generated `Cargo.toml` asks for `toxi = "4"` as a caret requirement, so
-the project picks up whatever 4.x is published rather than pinning to the
-version of the CLI that wrote it.
+The CLI builds against the 4 line of toxi-core, toxi-db, toxi-config and
+toxi-queue, which are the four it imports, so a project it scaffolds is a
+4.x project. A generated `Cargo.toml` asks for `toxi = "4"` as a caret
+requirement, so the project picks up whatever 4.x is published rather than
+pinning to the version of the CLI that wrote it.
 
 [Docs](https://rust-toxi.dev/docs/toxi-cli) ·
 [Repo](https://github.com/toxi-rs/toxi-cli) ·

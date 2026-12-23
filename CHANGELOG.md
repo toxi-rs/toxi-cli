@@ -35,7 +35,8 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- Needs the 4 line of toxi-core, toxi-db, toxi-auth, toxi-config, toxi-middleware and toxi-queue.
+- Needs the 4 line of toxi-db, toxi-config and toxi-queue, which are the three sibling crates it imports.
+- `toxi-auth`, `toxi-middleware`, `toxi-core`, `hyper`, `http-body-util`, `bytes` and `proc-macro2` are gone from the manifest. Nothing in the CLI referred to any of them: the toxi names appear only inside the scaffold template strings in `commands/new` and `commands/run`, which are strings written to a generated project's manifest and not imports. Cargo warned about two of the seven on every build. The lock file loses 531 lines, and `hyper` with its body and byte crates is no longer compiled to install a code generator.
 
 ## 3.2.1 - 2026-12-17
 

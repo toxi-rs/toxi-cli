@@ -17,21 +17,15 @@ exclude = ["tests/**", "/doc/**", "/tmp/**", "/dist/**"]
 name = "toxi"
 path = "src/main.rs"
 
+# toxi-db, toxi-config and toxi-queue are the sibling crates the CLI
+# imports. The rest only appear inside scaffold template strings in
+# commands/new and commands/run, and declaring them made every CLI build
+# compile aws-sdk-s3 and juniper for nothing.
 [dependencies]
 clap = { version = "4.5.31", features = ["derive"] }
-bytes = "1.10.0"
-http-body-util = "0.1.3"
-hyper = "1.6.0"
-toxi-core = { version = "4" }
-toxi-middleware = { version = "4" }
 toxi-db = { version = "4" }
 toxi-config = { version = "4" }
 toxi-queue = { version = "4" }
-toxi-auth = { version = "4" }
-# template/cache/realtime/mail/storage/macros/utils/openapi/graphql/plugin were
-# removed: the CLI never imports them, they only show up in scaffold template
-# strings in commands/new.rs and commands/run.rs. Keeping them made every CLI
-# build compile aws-sdk-s3 and juniper for nothing.
 tokio = { version = "1.42.0", features = ["full"] }
 chrono = "0.4.42"
 dialoguer = "0.11.0"
@@ -39,7 +33,6 @@ colored = "2.2.0"
 notify = "6.1.1"
 syn = { version = "2.0.117", features = ["full", "extra-traits"] }
 quote = "1.0.45"
-proc-macro2 = "1.0.106"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "charset", "http2"] }
 dotenv = "0.15"
 serde = { version = "1.0", features = ["derive"] }
