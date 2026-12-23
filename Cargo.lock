@@ -2993,6 +2993,7 @@ dependencies = [
  "syn 2.0.119",
  "tempfile",
  "tokio",
+ "toml",
  "toxi-auth",
  "toxi-config",
  "toxi-core",

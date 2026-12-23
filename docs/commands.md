@@ -335,7 +335,9 @@ to `src/routes/mod.rs`. The path segment is pluralised unless the name
 already ends in `s`.
 
 `migration` and `seeder` are the same as `toxi migrate create` and
-`toxi seed create`:
+`toxi seed create`. Both write a plain timestamped file any tool can read,
+in the directory and with the extension `[migrations]` and `[seeds]` ask
+for:
 
 ```text
 $ toxi generate migration create_posts
@@ -369,6 +371,12 @@ Options:
 ```
 
 With no subcommand it runs `run`.
+
+`run`, `revert` and `status` go to toxi-db unless `[migrations]` in
+`toxi.toml` names a command to run instead, in which case they go to that:
+sqlx, diesel, `cqlsh`, a shell script. See
+[docs/foreign-databases.md](foreign-databases.md). Everything below is the
+toxi-db path.
 
 The database URL comes from `DATABASE_URL`, falling back to
 `[database] url` in `toxi.toml`. Neither set is an error, not a silent
@@ -411,6 +419,9 @@ reverts one, the last applied, and says so when there is no down section.
 
 `toxi migrate:rollback` is the hidden alias for `revert`.
 
+`[migrations] dir` moves the directory, and `[migrations] extension` and
+`[migrations] template` decide what `toxi migrate create` writes into it.
+
 ## `toxi make-migrations`
 
 ```text
@@ -444,6 +455,17 @@ database, inspects each table, and writes the difference:
   ➕ Detected new column: posts.published
 ```
 
+It reads the schema through toxi-db, so a project whose migrations are run
+by a declared command has no use for it and is told so rather than being
+connected to the wrong thing:
+
+```text
+$ toxi make-migrations
+✗ `toxi make-migrations` reads the schema through toxi-db, and this project's
+  migrations are run by a command named in toxi.toml. Write the migration into
+  db/migrations yourself, then `toxi migrate run`.
+```
+
 With no models it stops:
 
 ```text
@@ -472,7 +494,9 @@ With no subcommand it runs `run`. `toxi db:seed` is the hidden alias.
 
 `run` reads every `.sql` file in `seeds/`, sorted by filename, which is
 sorted by timestamp, and executes each statement. No seeds directory and no
-seed files are both fine and say so.
+seed files are both fine and say so. `[seeds] dir` and `[seeds] extension`
+move and rename them, and `[seeds] run` hands the whole job to a command of
+your own instead.
 
 ```text
 $ toxi seed run
@@ -571,8 +595,9 @@ toxi doctor
   ok linker              mold, builds will use it
   ok project             /home/ubuntu/doclab/scratch/blog
   ok toxi.toml           present
-  ok migrations          1 file(s)
-  ok seeds               1 file(s)
+  ok runner              toxi-db, built in
+  ok migrations          1 .sql file(s)
+  ok seeds               1 .sql file(s)
   ok environment         production (production)
   ok listen              127.0.0.1:8080
   warn port                127.0.0.1:8080 is not bindable (Address already in use (os error 98))
@@ -595,16 +620,32 @@ what to do about it.
 | rustc, cargo | on `PATH`, and their versions. No cargo is a problem |
 | linker | whether `mold` or `lld` was found |
 | project | the root it walked up to |
-| toxi.toml | present, or a warning that settings fall back to defaults |
-| migrations, seeds | how many `.sql` files, when the directory exists |
+| toxi.toml | present, or a warning that settings fall back to defaults, and any `[migrations]` or `[seeds]` key it does not recognise |
+| runner | toxi-db, or the commands `[migrations]` names, one row each, with the first word checked against `PATH` |
+| migrations, seeds | how many files of the configured extension, when the directory exists |
 | environment | the name and what it resolves to |
 | listen | host and port from the config |
 | port | whether that address binds right now |
 | database | the url, with the password redacted |
 | jwt secret | missing, still `change-me`, or shorter than 32 characters. A placeholder in production is a problem, not a warning |
 | debug | a problem when `app.debug` is on in production |
-| database reachable | connects, with a five second timeout |
+| database reachable | connects, with a five second timeout. Skipped when a command runs the migrations, since the url is that tool's business and toxi-db only speaks Postgres, MySQL and SQLite |
 | migrations | whether `_migrations` is there |
+
+Against a project that runs its migrations through a command it reports on
+that instead:
+
+```text
+  ok runner          commands named in toxi.toml
+  ok migrate run     ./scripts/cql-migrate.sh run
+  ok migrate revert  ./scripts/cql-migrate.sh revert
+  ok migrate status  ./scripts/cql-migrate.sh status
+  ok seed run        ./scripts/cql-seed.sh
+  ok migrations      1 .cql file(s)
+  ok seeds           1 .cql file(s)
+  ...
+  ok database        no url; the configured runner carries its own connection details
+```
 
 It does not check whether environment variables are set. An application
 reads its settings through `Config::load`, which takes them from

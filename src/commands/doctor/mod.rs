@@ -15,6 +15,11 @@ use std::process::Command;
 
 use colored::Colorize;
 
+use crate::commands::db_runner;
+
+mod runner;
+use runner::{check_runner, count_files};
+
 /// What a check found.
 enum Finding {
     Ok(String),
@@ -160,24 +165,9 @@ fn check_project(report: &mut Report, root: &Path) {
         );
     }
 
-    for (dir, what) in [("migrations", "migrations"), ("seeds", "seeds")] {
-        let path = root.join(dir);
-        if !path.is_dir() {
-            continue;
-        }
-        let count = std::fs::read_dir(&path)
-            .map(|entries| {
-                entries
-                    .filter_map(Result::ok)
-                    .filter(|e| e.path().extension().is_some_and(|x| x == "sql"))
-                    .count()
-            })
-            .unwrap_or(0);
-        report.ok(what, format!("{count} file(s)"));
-    }
 }
 
-fn check_config(report: &mut Report, config: &toxi_config::Config) {
+fn check_config(report: &mut Report, config: &toxi_config::Config, declared: bool) {
     report.ok(
         "environment",
         format!("{} ({})", config.app.environment, config.environment().as_str()),
@@ -202,11 +192,18 @@ fn check_config(report: &mut Report, config: &toxi_config::Config) {
     }
 
     if config.database.url.is_empty() {
-        report.warn(
-            "database",
-            "no url configured",
-            "set DATABASE_URL, or [database] url in toxi.toml",
-        );
+        if declared {
+            report.ok(
+                "database",
+                "no url; the configured runner carries its own connection details",
+            );
+        } else {
+            report.warn(
+                "database",
+                "no url configured",
+                "set DATABASE_URL, or [database] url in toxi.toml",
+            );
+        }
     } else {
         report.ok("database", redact(&config.database.url));
     }
@@ -319,11 +316,31 @@ pub fn run_doctor() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    if root.is_some() {
+    if let Some(root) = &root {
+        let runner = db_runner::Runner::load();
+        let declared = match &runner {
+            Ok(runner) => {
+                check_runner(&mut report, runner);
+                count_files(&mut report, root, "migrations", &runner.migrations);
+                count_files(&mut report, root, "seeds", &runner.seeds);
+                runner.any_declared()
+            }
+            Err(e) => {
+                report.bad(
+                    "runner",
+                    format!("{e}"),
+                    "every database command will fail the same way",
+                );
+                true
+            }
+        };
+
         match toxi_config::Config::load() {
             Ok(config) => {
-                check_config(&mut report, &config);
-                if !config.database.url.is_empty() {
+                check_config(&mut report, &config, declared);
+                // toxi-db speaks Postgres, MySQL and SQLite. Probing a url it
+                // cannot open would report a working database as broken.
+                if !declared && !config.database.url.is_empty() {
                     check_database(&mut report, &config.database.url);
                 }
             }
@@ -376,7 +393,7 @@ mod tests {
         config.security.jwt_secret = "change-me-in-production".into();
 
         let mut report = Report::new();
-        check_config(&mut report, &config);
+        check_config(&mut report, &config, false);
 
         let bad = report
             .findings
@@ -392,7 +409,7 @@ mod tests {
         config.security.jwt_secret = "change-me-in-production".into();
 
         let mut report = Report::new();
-        check_config(&mut report, &config);
+        check_config(&mut report, &config, false);
 
         let warned = report
             .findings
@@ -406,7 +423,7 @@ mod tests {
         let mut config = toxi_config::Config::default();
         config.security.jwt_secret = "a".repeat(48);
         let mut report = Report::new();
-        check_config(&mut report, &config);
+        check_config(&mut report, &config, false);
         assert!(report
             .findings
             .iter()

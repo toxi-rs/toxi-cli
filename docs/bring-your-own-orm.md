@@ -159,16 +159,21 @@ Most of the CLI does not care what your data layer is. These do:
 | Command | What it assumes |
 |---|---|
 | `toxi generate model` | writes `#[derive(Model, sqlx::FromRow)]` over `toxi::db`, so the file will not compile without the `database` feature |
-| `toxi migrate run\|revert\|status` | connects with `toxi_db::DbPool` and keeps a `_migrations` table |
-| `toxi make-migrations` | scans `src/models` for `#[derive(Model)]` and diffs against the live schema |
-| `toxi seed run` | connects with `toxi_db::DbPool` and runs the `.sql` files in `seeds/` |
-| `toxi doctor` | reports on `[database] url` and tries to connect with `toxi_db::DbPool` |
+| `toxi migrate run\|revert\|status` | connects with `toxi_db::DbPool` and keeps a `_migrations` table, unless `[migrations]` names a command |
+| `toxi make-migrations` | scans `src/models` for `#[derive(Model)]` and diffs against the live schema. This one has no other mode |
+| `toxi seed run` | connects with `toxi_db::DbPool` and runs the `.sql` files in `seeds/`, unless `[seeds] run` names a command |
+| `toxi doctor` | reports on `[database] url`, and connects with `toxi_db::DbPool` when toxi-db is what runs the migrations |
+
+A `[migrations]` or `[seeds]` table in `toxi.toml` points the migration and
+seed commands at whatever tool your database actually has, which is the
+subject of [foreign-databases.md](foreign-databases.md).
 
 `toxi generate migration` and `toxi generate seeder` only write timestamped
-`.sql` files, so they are usable with anything that runs SQL, including
-`sqlx migrate` and `diesel migration`. `toxi doctor` still checks the
-toolchain, the project layout, the port and the rest; the database lines
-warn rather than fail when nothing is configured.
+files, in the directory and with the extension those tables ask for, so
+they are usable with anything that reads a file, including `sqlx migrate`,
+`diesel migration` and `cqlsh`. `toxi doctor` still checks the toolchain,
+the project layout, the port and the rest; the database lines warn rather
+than fail when nothing is configured.
 
 Everything else, `new`, `dev`, `serve`, `build`, `generate route`,
 `generate controller`, `generate service`, `generate middleware`,

@@ -137,7 +137,13 @@ impl ModelScanner {
 
 pub async fn make_migrations(name: Option<String>, dry_run: bool) -> Result<(), Box<dyn std::error::Error>> {
     use toxi_db::{DbPool, MigrationManager, Migration, Database};
+    use super::super::db_runner::Runner;
     use super::super::sql_script::load_database_url;
+
+    let runner = Runner::load()?;
+    if runner.any_declared() {
+        return Err(super::only_toxi_db("toxi make-migrations", &runner.migrations.dir).into());
+    }
 
     println!("🔍 Scanning models and detecting schema drift...");
 
@@ -220,12 +226,12 @@ pub async fn make_migrations(name: Option<String>, dry_run: bool) -> Result<(), 
 
     // 4. Save the generated migration
     let migration_name = name.unwrap_or_else(|| "auto_migration".to_string());
-    let _manager = MigrationManager::new("migrations");
+    let _manager = MigrationManager::new(&runner.migrations.dir);
     let mut migration = Migration::new(&migration_name);
     migration.up_sql = up_sql;
     migration.down_sql = down_sql;
     
-    let path = migration.save("migrations")?;
+    let path = migration.save(&runner.migrations.dir)?;
     println!("\n✅ Generated declarative migration: {}", path.display());
     println!("Run `toxi migrate run` to apply changes.");
     

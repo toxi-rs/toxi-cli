@@ -1,4 +1,5 @@
 pub mod build;
+pub mod db_runner;
 pub mod deploy;
 pub mod dev;
 pub mod doctor;

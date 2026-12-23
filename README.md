@@ -21,6 +21,9 @@ toxi dev
 - [docs/commands.md](docs/commands.md): every command and every flag, with
   real output
 - [docs/scaffolds.md](docs/scaffolds.md): what each project type writes out
+- [docs/foreign-databases.md](docs/foreign-databases.md): running
+  `toxi migrate` and `toxi seed` against Cassandra, ScyllaDB, sqlx, diesel
+  or anything else with a command line
 - [docs/bring-your-own-orm.md](docs/bring-your-own-orm.md): the worked
   example, from `toxi new` to a handler running a query
 
@@ -60,8 +63,13 @@ The other four project types do depend on `toxi-db`, and `toxi generate
 model` writes a struct deriving `toxi::db::Model`, so that generator is not
 for you if you brought your own. Everything else in the CLI is, including
 `toxi dev`, `toxi serve`, `toxi build`, `toxi doctor`, `toxi deploy` and
-`toxi pm2`. [docs/bring-your-own-orm.md](docs/bring-your-own-orm.md) has
-the whole walkthrough, and says which commands assume `toxi-db`.
+`toxi pm2`. `toxi migrate` and `toxi seed` too: a `[migrations]` table in
+`toxi.toml` points them at your own tool, whether that is `sqlx migrate`,
+`diesel migration`, `cqlsh` or a shell script.
+[docs/bring-your-own-orm.md](docs/bring-your-own-orm.md) has the whole
+walkthrough, and
+[docs/foreign-databases.md](docs/foreign-databases.md) has the worked
+ScyllaDB example.
 
 ## The commands
 
