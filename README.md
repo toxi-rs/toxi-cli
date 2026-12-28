@@ -44,7 +44,7 @@ toxi = { version = "4", default-features = false }
 Add the crate, hold its pool in router state, and `?` works on its errors
 with no conversion, because a handler may return `AnyResult<Response>`:
 
-```rust
+```rust,no_run
 use toxi::prelude::*;
 use sqlx::SqlitePool;
 

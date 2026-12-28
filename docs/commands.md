@@ -285,7 +285,7 @@ $ toxi generate model Post title:string body:text published:bool
 ✅ Model created: src/models/post.rs
 ```
 
-```rust
+```rust,no_run
 use serde::{Deserialize, Serialize};
 use toxi::db::{Model, sqlx};
 

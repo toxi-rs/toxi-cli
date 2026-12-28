@@ -86,7 +86,7 @@ so does a hand-written HTTP client against someone else's API.
 Hold the pool in router state and take it with the `State` extractor. This
 file compiles:
 
-```rust
+```rust,no_run
 // Toxi is the HTTP layer. sqlx is the data layer, and Toxi has never
 // heard of it.
 
@@ -131,17 +131,35 @@ Three things are doing the work.
 type at all, so `sqlx::Error` needs no `From` impl and no wrapper. The
 generated `main.rs` shows all three handler return shapes:
 
-```rust
+```rust,no_run
+# use toxi::prelude::*;
+# #[derive(Debug)]
+# struct AppError;
+# impl std::fmt::Display for AppError {
+#     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+#         f.write_str("no widget")
+#     }
+# }
+# impl From<AppError> for Error {
+#     fn from(err: AppError) -> Self { Error::NotFound(err.to_string()) }
+# }
 // A handler that cannot fail returns the response.
-async fn health() -> Response { ... }
+async fn health() -> Response {
+    Response::text("ok")
+}
 
 // A handler with its own error type returns it, with
 // `impl From<AppError> for Error` deciding the status.
-async fn widget() -> Result<Response, AppError> { ... }
+async fn widget() -> std::result::Result<Response, AppError> {
+    Err(AppError)
+}
 
 // A handler talking to a library Toxi has never heard of returns
 // AnyResult, and `?` works on whatever that library hands back.
-async fn scratch() -> AnyResult<Response> { ... }
+async fn scratch() -> AnyResult<Response> {
+    let body = std::fs::read_to_string("Cargo.toml")?;
+    Ok(Response::text(body))
+}
 ```
 
 **`State<T>`.** `router.with_state(value)` takes anything

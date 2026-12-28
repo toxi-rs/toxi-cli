@@ -23,6 +23,7 @@ jobs:
           mkdir -p .cargo
           cat > .cargo/config.toml <<'EOF'
           [patch.crates-io]
+          toxi = { git = "https://github.com/toxi-rs/toxi.git", branch = "main" }
           toxi-auth = { git = "https://github.com/toxi-rs/toxi-auth.git", branch = "main" }
           toxi-config = { git = "https://github.com/toxi-rs/toxi-config.git", branch = "main" }
           toxi-core = { git = "https://github.com/toxi-rs/toxi-core.git", branch = "main" }
@@ -30,6 +31,7 @@ jobs:
           toxi-macros = { git = "https://github.com/toxi-rs/toxi-macros.git", branch = "main" }
           toxi-middleware = { git = "https://github.com/toxi-rs/toxi-middleware.git", branch = "main" }
           toxi-queue = { git = "https://github.com/toxi-rs/toxi-queue.git", branch = "main" }
+          toxi-template = { git = "https://github.com/toxi-rs/toxi-template.git", branch = "main" }
           toxi-utils = { git = "https://github.com/toxi-rs/toxi-utils.git", branch = "main" }
           EOF
       - name: Check all targets

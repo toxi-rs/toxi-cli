@@ -45,3 +45,8 @@ nix = { version = "0.29", features = ["signal"] }
 
 [dev-dependencies]
 tempfile = "3.13"
+# The README and docs/ show the project code the CLI scaffolds, so the
+# facade and sqlx are here to have `cargo test --doc` compile it.
+toxi = { version = "4" }
+sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "sqlite", "derive"] }
+serde = { version = "1.0", features = ["derive"] }
