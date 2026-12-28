@@ -110,13 +110,13 @@ if one is installed, and cap parallel jobs to fit your RAM.
 
 ## Docs
 
-- [Commands](docs/commands.md): every command and flag, with example output
-- [Scaffolds](docs/scaffolds.md): what each project type creates
-- [Bring your own ORM](docs/bring-your-own-orm.md): from `toxi new` to a
+- [Commands](https://github.com/toxi-rs/toxi-cli/blob/main/docs/commands.md): every command and flag, with example output
+- [Scaffolds](https://github.com/toxi-rs/toxi-cli/blob/main/docs/scaffolds.md): what each project type creates
+- [Bring your own ORM](https://github.com/toxi-rs/toxi-cli/blob/main/docs/bring-your-own-orm.md): from `toxi new` to a
   handler running a query
-- [Other databases](docs/foreign-databases.md): `toxi migrate` and
+- [Other databases](https://github.com/toxi-rs/toxi-cli/blob/main/docs/foreign-databases.md): `toxi migrate` and
   `toxi seed` with Cassandra, ScyllaDB, sqlx, diesel or any command line tool
 
 [Docs](https://rust-toxi.dev/docs/toxi-cli) ·
 [Repo](https://github.com/toxi-rs/toxi-cli) ·
-[Changelog](CHANGELOG.md)
+[Changelog](https://github.com/toxi-rs/toxi-cli/blob/main/CHANGELOG.md)

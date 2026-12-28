@@ -2,6 +2,7 @@
 name = "toxi-cli"
 version = "4.0.0"
 edition = "2021"
+rust-version = "1.89"
 authors = ["Meshack Bahati Ouma <bahatikylemeshack@gmail.com>"]
 description = "CLI tool for the Toxi web framework"
 license = "MIT OR Apache-2.0"
@@ -10,8 +11,15 @@ homepage = "https://rust-toxi.dev"
 documentation = "https://rust-toxi.dev/docs/toxi-cli"
 keywords = ["cli", "web", "framework", "scaffolding", "generator"]
 categories = ["command-line-utilities", "development-tools"]
-# docs/ ships: the README links into it.
-exclude = ["tests/**", "/doc/**", "/tmp/**", "/dist/**"]
+readme = "README.md"
+include = [
+    "/src",
+    "/docs",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
 
 [[bin]]
 name = "toxi"
@@ -50,3 +58,7 @@ tempfile = "3.13"
 toxi = { version = "4" }
 sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "sqlite", "derive"] }
 serde = { version = "1.0", features = ["derive"] }
+
+[package.metadata.docs.rs]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu"]
