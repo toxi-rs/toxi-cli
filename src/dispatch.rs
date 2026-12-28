@@ -74,6 +74,7 @@ pub fn dev_command(
             port: run_opts.port,
             env,
             bin,
+            default_env: Some("development"),
         },
         watch: watch.into_iter().map(Into::into).collect(),
         ignore,
@@ -108,6 +109,7 @@ fn resolve_run_options(
                 port: port.or(addr_port),
                 env,
                 bin: None,
+                default_env: None,
             })
         }
         Err(e) => Err(e),

@@ -23,7 +23,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - `toxi run <file.rs>` resolves the toxi crates and prints its real version.
 - `toxi new` without `--type` and without a terminal exits with a message listing the `--type` values instead of failing on the menu.
 - `toxi deploy --target aws-lambda` writes a Dockerfile that uses the project's binary name and puts the bootstrap where the Lambda base image expects it.
-- `toxi dev` and `toxi serve` pass `TOXI_ENV=development` to the app unless `--env` is given, since toxi 4 treats an unset environment as production. In production pass `--env production` or run the binary directly.
+- `toxi dev` passes `TOXI_ENV=development` to the app unless `--env` is given, since toxi 4 treats an unset environment as production. `toxi serve` sets `TOXI_ENV` only when `--env` is given, so without it the app keeps whatever the host set, and unset means production.
 - `toxi deploy --target docker` binds the server to all interfaces, runs as `nonroot` on a distroless base, and gives the container a 30 second stop grace period.
 
 ### Changed

@@ -24,7 +24,7 @@ pub enum Commands {
         /// Port override passed to the project as SERVER_PORT
         #[arg(long)]
         port: Option<u16>,
-        /// Environment override passed to the project as TOXI_ENV
+        /// Environment passed to the project as TOXI_ENV. Unset means production
         #[arg(long)]
         env: Option<String>,
         /// Run a specific binary target instead of the default

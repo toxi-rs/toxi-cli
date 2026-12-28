@@ -74,3 +74,35 @@ fn default_watch_paths_prefers_src_over_root() {
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+fn toxi_env_of(options: &super::RunOptions) -> Option<String> {
+    let mut command = std::process::Command::new("true");
+    super::apply_run_env(&mut command, options);
+    command
+        .get_envs()
+        .find(|(key, _)| *key == "TOXI_ENV")
+        .and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+}
+
+#[test]
+fn serve_without_env_leaves_toxi_env_unset() {
+    // what serve builds: no --env, no default, so the app runs as production
+    let serve = super::RunOptions::default();
+    assert_eq!(toxi_env_of(&serve), None);
+}
+
+#[test]
+fn dev_without_env_is_development() {
+    let dev = super::RunOptions { default_env: Some("development"), ..Default::default() };
+    assert_eq!(toxi_env_of(&dev).as_deref(), Some("development"));
+}
+
+#[test]
+fn explicit_env_wins() {
+    let opts = super::RunOptions {
+        env: Some("staging".into()),
+        default_env: Some("development"),
+        ..Default::default()
+    };
+    assert_eq!(toxi_env_of(&opts).as_deref(), Some("staging"));
+}

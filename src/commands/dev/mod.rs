@@ -56,6 +56,9 @@ pub struct RunOptions {
     pub port: Option<u16>,
     pub env: Option<String>,
     pub bin: Option<String>,
+    /// TOXI_ENV when `--env` is not given. `dev` says development; `serve`
+    /// says nothing, and an unset TOXI_ENV is production.
+    pub default_env: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Default)]
