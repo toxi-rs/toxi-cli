@@ -3,7 +3,7 @@ use colored::*;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-/// Runs a performance benchmark profile against an HTTP target
+/// Runs a quick load test against an HTTP target
 pub async fn run(url: &str, concurrency: usize, total_requests: usize) {
     println!("{}", "=========================================================".cyan());
     println!("  🚀 Toxi Performance Profiler (v2.2.1)");

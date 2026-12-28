@@ -1,11 +1,7 @@
 # Bring your own ORM
 
-Nothing in Toxi's request path, extractors, router or error type knows what
-`toxi-db` is. The CLI has a project type that reflects that: `bare` depends
-on the HTTP layer and nothing else, and leaves the data layer to you.
-
-Everything below was run end to end. The output is what the commands
-printed.
+Toxi works with any data layer. The `bare` project type depends on the
+HTTP layer only and leaves the database to you.
 
 ## Scaffold it
 

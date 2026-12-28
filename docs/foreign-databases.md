@@ -1,4 +1,4 @@
-# A database the framework does not know about
+# Other databases and migration tools
 
 `toxi migrate` and `toxi seed` run `toxi-db` by default. A `[migrations]`
 or `[seeds]` table in `toxi.toml` points them at something else instead: a
@@ -8,9 +8,6 @@ golang-migrate, a shell script. If it has a command line, the CLI can
 drive it.
 
 A project with no such table is untouched, so everything below is opt in.
-
-Everything on this page was run end to end against ScyllaDB 6.2 and
-Postgres 17. The output is what the commands printed.
 
 ## The shape of it
 
@@ -482,14 +479,10 @@ status = "migrate-mongo status"
   declared runner. The tool does, or your script does, as the Scylla one
   above does in `schema_migrations`.
 
-## A trait instead
+## Migrations written in Rust
 
-There is no `MigrationRunner` trait to implement, deliberately. `toxi` is a
-binary you install, not a library your crate links into, so a trait
-implementation in your crate is not something the installed CLI could
-reach without dynamic loading across an unstable ABI. If you want the
-migration logic in Rust rather than in shell, write it as a binary in your
-own project and name that:
+To write the migration logic in Rust, put it in a binary in your own
+project and point the runner at it:
 
 ```toml
 [migrations]
@@ -499,5 +492,4 @@ revert = "cargo run --quiet --bin migrate -- down"
 status = "cargo run --quiet --bin migrate -- status"
 ```
 
-That is your code, your types and your driver crate, with none of the
-machinery.
+That runs your own code with your own driver crate.

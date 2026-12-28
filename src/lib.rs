@@ -1,10 +1,7 @@
-//! Nothing lives here. The binary is `src/main.rs`.
-//!
-//! The lib target exists so `cargo test --doc` has somewhere to hang the
-//! README and the pages in `docs/`, which are compiled below.
+//! The `toxi` command line tool. Install it with `cargo install toxi-cli`
+//! and run `toxi --help`. This library target has no public API.
 
-/// The README and the guides are compiled by `cargo test --doc`, so an
-/// example that stops compiling fails the build rather than the reader.
+// The README and docs pages are compiled as doctests.
 #[cfg(doctest)]
 mod prose {
     #[doc = include_str!("../README.md")]

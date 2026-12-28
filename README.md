@@ -1,12 +1,17 @@
 # toxi-cli
 
-The `toxi` command: scaffold a project, run it with reload, make and run
-migrations, generate code, and build for deployment. The package is
-`toxi-cli`; the binary it installs is `toxi`.
+The `toxi` command line tool. Scaffold a project, run it with live reload,
+manage migrations, generate code and build for deployment.
+
+## Install
 
 ```bash
 cargo install toxi-cli
 ```
+
+The package is `toxi-cli`; the binary is `toxi`.
+
+## Quick start
 
 ```bash
 toxi new my-app --type api
@@ -14,35 +19,61 @@ cd my-app
 toxi dev
 ```
 
-## Contents
+`toxi dev` builds and runs the project, then rebuilds and restarts it when
+you save a file.
 
-- [Bring your own ORM](#bring-your-own-orm)
-- [The commands](#the-commands)
-- [docs/commands.md](docs/commands.md): every command and every flag, with
-  real output
-- [docs/scaffolds.md](docs/scaffolds.md): what each project type writes out
-- [docs/foreign-databases.md](docs/foreign-databases.md): running
-  `toxi migrate` and `toxi seed` against Cassandra, ScyllaDB, sqlx, diesel
-  or anything else with a command line
-- [docs/bring-your-own-orm.md](docs/bring-your-own-orm.md): the worked
-  example, from `toxi new` to a handler running a query
+## Commands
 
-## Bring your own ORM
+| Command | What it does |
+|---|---|
+| `toxi new <name>` | Scaffold a project. `--type api\|fullstack\|microservice\|serverless\|bare` |
+| `toxi dev` | Build, run, watch, rebuild, restart |
+| `toxi serve` | Build and run once, in release mode by default |
+| `toxi build` | `cargo build`, with an option to copy the binaries out |
+| `toxi generate <kind> <name>` | model, route, controller, middleware, service, validator, job, policy, event, migration, seeder |
+| `toxi migrate [run\|create\|revert\|status\|make]` | Database migrations |
+| `toxi make-migrations [name]` | Write a migration by comparing your models with the live schema |
+| `toxi seed [run\|create]` | Seed data |
+| `toxi queue [work\|list\|dlq\|clear]` | Background jobs |
+| `toxi doctor` | Check the toolchain, project, config and database |
+| `toxi tinker` | A REPL that compiles each snippet against your crate |
+| `toxi run <file.rs>` | Run one Rust file as a script |
+| `toxi profile <url>` | A quick load test |
+| `toxi deploy --target aws-lambda\|docker` | Write deployment files |
+| `toxi pm2 [start\|stop\|restart\|list\|info\|monitor]` | Keep a built binary running in the background |
+| `toxi version` | Print the installed version |
 
-`toxi new --type bare` scaffolds HTTP and nothing else. No ORM dependency,
-no `models/`, no `migrations/` or `seeds/`, no `[database]` section, and no
-`toxi migrate` in the next steps. The generated `Cargo.toml` says where to
-put the data layer you actually want:
+`toxi --help` lists them and `toxi <command> --help` lists the flags.
 
-```toml
-toxi = { version = "4", default-features = false }
+## Common tasks
 
-# Your data layer goes here. Toxi has no opinion. sqlx, diesel, sea-orm,
-# rbatis, a REST client, a text file: add it and use it from a handler.
+### Day to day
+
+```bash
+toxi dev --port 8080 --env development
+toxi generate model Post title:string body:text published:bool
+toxi migrate run
+toxi doctor
 ```
 
-Add the crate, hold its pool in router state, and `?` works on its errors
-with no conversion, because a handler may return `AnyResult<Response>`:
+`toxi generate` writes under `src/`, adds the `mod` lines for you, and
+never overwrites an existing file. Migrations and seeders go to
+`migrations/` and `seeds/` as timestamped `.sql` files.
+
+### Build a release binary
+
+```bash
+toxi build --profile dist --out-dir out
+```
+
+Scaffolded projects include a `dist` profile with fat LTO, one codegen
+unit and `panic = "abort"`.
+
+### Use your own ORM
+
+`toxi new --type bare` gives you HTTP and nothing else: no ORM, no models,
+no migrations. Add whatever data layer you like and return its errors from
+a handler with `?`:
 
 ```rust,no_run
 use toxi::prelude::*;
@@ -59,95 +90,33 @@ async fn widgets(State(db): State<Db>) -> AnyResult<Response> {
 }
 ```
 
-The other four project types do depend on `toxi-db`, and `toxi generate
-model` writes a struct deriving `toxi::db::Model`, so that generator is not
-for you if you brought your own. Everything else in the CLI is, including
-`toxi dev`, `toxi serve`, `toxi build`, `toxi doctor`, `toxi deploy` and
-`toxi pm2`. `toxi migrate` and `toxi seed` too: a `[migrations]` table in
-`toxi.toml` points them at your own tool, whether that is `sqlx migrate`,
-`diesel migration`, `cqlsh` or a shell script.
-[docs/bring-your-own-orm.md](docs/bring-your-own-orm.md) has the whole
-walkthrough, and
-[docs/foreign-databases.md](docs/foreign-databases.md) has the worked
-ScyllaDB example.
+`toxi generate model` writes `toxi-db` models, so skip it if you brought
+your own. Every other command still works, and a `[migrations]` table in
+`toxi.toml` points `toxi migrate` and `toxi seed` at your own tool, such as
+`sqlx migrate`, `diesel migration` or `cqlsh`.
 
-## The commands
+### Environment
 
-| | |
-|---|---|
-| `toxi new <name>` | scaffold a project. `--type api\|fullstack\|microservice\|serverless\|bare` |
-| `toxi dev` | build, run, watch, rebuild, restart |
-| `toxi serve` | build and run once, release by default |
-| `toxi build` | `cargo build` with artifact copying |
-| `toxi generate <kind> <name>` | model, route, controller, middleware, service, validator, job, policy, event, migration, seeder |
-| `toxi migrate [run\|create\|revert\|status\|make]` | migrations |
-| `toxi make-migrations [name]` | write one by diffing your models against the live schema |
-| `toxi seed [run\|create]` | seeders |
-| `toxi queue [work\|list\|dlq\|clear]` | background jobs |
-| `toxi doctor` | check the toolchain, the project, the config and the database |
-| `toxi tinker` | a REPL that compiles each snippet against your crate |
-| `toxi run <file.rs>` | run one Rust file as a script |
-| `toxi profile <url>` | a quick load test |
-| `toxi deploy --target aws-lambda\|docker` | write deployment artifacts |
-| `toxi pm2 [start\|stop\|restart\|list\|info\|monitor]` | keep a built binary running in the background |
-| `toxi version` | the installed version |
+`toxi dev` and `toxi serve` pass `--host`, `--port` and `--env` to your app
+as `SERVER_HOST`, `SERVER_PORT` and `TOXI_ENV`, and load `.env` first
+(set `TOXI_SKIP_DOTENV` to skip it). `toxi dev` defaults `TOXI_ENV` to
+`development`; `toxi serve` leaves it alone.
 
-`toxi --help` lists them, and `toxi <command> --help` lists the flags.
+Database commands read `DATABASE_URL`, then `[database] url` in
+`toxi.toml`.
 
-Day to day:
+On Linux, `toxi dev`, `serve` and `build` use `mold` or `lld` as the linker
+if one is installed, and cap parallel jobs to fit your RAM.
 
-```bash
-toxi dev --port 8080 --env development
-toxi generate model Post title:string body:text published:bool
-toxi migrate run
-toxi doctor
-```
+## Docs
 
-### What each one writes to
-
-`toxi new` writes a directory. `toxi generate` writes under `src/`, adds
-the `mod` line to `src/main.rs` or `src/lib.rs` and the `pub mod` line to
-the module's `mod.rs`, and refuses to overwrite a file that is already
-there. `toxi generate migration` and `toxi generate seeder` write
-timestamped `.sql` files to `migrations/` and `seeds/`. `toxi deploy`
-writes to `deploy/`, or wherever `--output` says.
-
-### The environment
-
-`toxi dev` and `toxi serve` pass `--host` as `SERVER_HOST`, `--port` as
-`SERVER_PORT` and `--env` as `TOXI_ENV` to the project they start.
-`toxi dev` sets `TOXI_ENV=development` when you do not, so the debug error
-page shows up in development and not on a server that simply never set the
-variable. Both load `.env` from the project root first, unless
-`TOXI_SKIP_DOTENV` is set.
-
-Anything that touches a database reads `DATABASE_URL`, falling back to
-`[database] url` in `toxi.toml`, and refuses to run rather than quietly
-falling back to SQLite.
-
-### Builds
-
-`toxi dev`, `toxi serve` and `toxi build` tune the cargo invocation before
-running it. On Linux, `mold` then `lld` is used as the linker if one is
-installed, appended to any `RUSTFLAGS` you already set rather than
-replacing it. Cargo's default of one codegen job per core runs a machine
-out of memory on a large dependency graph, so the job count is capped at
-roughly one per gigabyte of RAM, never above the core count. Neither is a
-dependency and neither says anything when it does not apply.
-
-The scaffolded `Cargo.toml` carries four profiles: `dev` with line tables
-only and optimised dependencies, `release` with thin LTO, and `dist` with
-fat LTO, one codegen unit and `panic = "abort"` for the binary you ship.
-`toxi build --profile dist` is how you get that one.
-
-## Versions
-
-The CLI builds against the 4 line of toxi-core, toxi-db, toxi-config and
-toxi-queue, which are the four it imports, so a project it scaffolds is a
-4.x project. A generated `Cargo.toml` asks for `toxi = "4"` as a caret
-requirement, so the project picks up whatever 4.x is published rather than
-pinning to the version of the CLI that wrote it.
+- [Commands](docs/commands.md): every command and flag, with example output
+- [Scaffolds](docs/scaffolds.md): what each project type creates
+- [Bring your own ORM](docs/bring-your-own-orm.md): from `toxi new` to a
+  handler running a query
+- [Other databases](docs/foreign-databases.md): `toxi migrate` and
+  `toxi seed` with Cassandra, ScyllaDB, sqlx, diesel or any command line tool
 
 [Docs](https://rust-toxi.dev/docs/toxi-cli) ·
 [Repo](https://github.com/toxi-rs/toxi-cli) ·
-[Changelog](https://github.com/toxi-rs/toxi-cli/blob/main/CHANGELOG.md)
+[Changelog](CHANGELOG.md)

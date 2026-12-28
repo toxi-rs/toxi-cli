@@ -245,17 +245,14 @@ strip = "symbols"
 opt-level = "s"
 ```
 
-Smaller is faster here, because the whole binary is paged in on every cold
-start. Raise `opt-level` to 3 if a handler turns out to be compute-bound.
-Measured against AWS's runtime interface emulator: a 2.87 MB static
-binary, 2.2 MB resident, 1.3 ms from exec to the first poll of the runtime
-API.
+A smaller binary starts faster on a cold start. Raise `opt-level` to 3 if
+a handler is compute-bound.
 
 The `Dockerfile` builds a static musl binary into
 `${LAMBDA_RUNTIME_DIR}/bootstrap` on `provided.al2023`, which is the only
-path that base image execs. `config/dev.toml`, `staging.toml` and
-`prod.toml` hold per-environment overrides that are safe to commit, which
-is why there is no `.env` in the tree, only a `.env.example`.
+path that base image runs. `config/dev.toml`, `staging.toml` and
+`prod.toml` hold per-environment overrides that are safe to commit; there
+is a `.env.example` but no `.env`.
 
 `toxi.toml` gets `[provider]` and a `[handlers.*]` table per function, with
 memory, timeout and triggers.

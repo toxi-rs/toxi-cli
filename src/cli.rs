@@ -182,7 +182,7 @@ pub enum Commands {
     Tinker,
     /// Benchmark/profile an HTTP target URL
     Profile {
-        /// Target URL to benchmark
+        /// Target URL to load test
         url: String,
         /// Concurrency level (number of parallel workers)
         #[arg(short, long, default_value_t = 10)]

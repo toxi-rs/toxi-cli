@@ -155,9 +155,7 @@ polls with a timeout and rebuilds straight after.
 process to drain, then `SIGKILL`. On Windows there are no signals and the
 child is killed.
 
-Build output is streamed as it happens. Standard error is piped and printed
-line by line; standard output is inherited, because a pipe nobody drains
-deadlocks when it fills and the build would stall waiting for the watcher.
+Build output is streamed as it happens.
 
 `--no-hot-reload` skips all of it and runs the project once, in debug.
 
@@ -229,10 +227,7 @@ $ ls out
 app
 ```
 
-The copy is done here rather than by cargo. Cargo's own flag for it is
-`--artifact-dir` and is still nightly only, so `toxi build` asks cargo for
-its JSON message stream and copies what it reports building. Diagnostics
-are unaffected: they come back on stderr rendered as usual.
+Compiler diagnostics print as usual.
 
 What is collected is the binaries, and any `cdylib` or `staticlib`, of the
 packages in your tree. A dependency out of the registry or a git checkout
@@ -715,7 +710,7 @@ fresh project rather than re-resolving the old one.
 Usage: toxi profile [OPTIONS] <URL>
 
 Arguments:
-  <URL>  Target URL to benchmark
+  <URL>  Target URL to load test
 
 Options:
   -c, --concurrency <CONCURRENCY>  Concurrency level (number of parallel workers) [default: 10]
@@ -728,8 +723,7 @@ throughput and latency. The total is divided between the workers by integer
 division, so a request count that is not a multiple of the concurrency
 sends slightly fewer than you asked for.
 
-It is a sanity check on a URL, not a benchmark harness: there is no warmup,
-no keep-alive tuning and no coordinated omission correction.
+It is a quick sanity check, with no warmup and no keep-alive tuning.
 
 ## `toxi deploy`
 
