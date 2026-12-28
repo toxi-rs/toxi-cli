@@ -47,8 +47,14 @@ Options:
   -t, --project-type <PROJECT_TYPE>  Project type: api, fullstack, microservice, serverless, bare [alias: --type]
       --template <TEMPLATE>          The same thing under another name. Aliases: web = fullstack, minimal = api, byo = bare
       --features <FEATURES>          Comma-separated feature list accepted for compatibility with published docs
+      --serverless <PLATFORM>        Make the project ready to run as a function on this platform: vercel. Works with --type api, fullstack or bare
   -h, --help                         Print help
 ```
+
+`--serverless vercel` turns on the `vercel` feature, makes `main` hand the
+router to `toxi::serverless::vercel::serve` when it runs on Vercel, and
+writes `vercel.json` and `.vercelignore`. Off Vercel the project starts as
+a normal server. See [scaffolds.md](scaffolds.md#--serverless-vercel).
 
 `--type` and `--template` take the same values and the first one given
 wins. `web` means `fullstack`, `minimal` means `api`, `byo` means `bare`,
@@ -731,17 +737,23 @@ It is a quick sanity check, with no warmup and no keep-alive tuning.
 Usage: toxi deploy [OPTIONS]
 
 Options:
-  -t, --target <TARGET>  Target platform: aws-lambda or docker [default: aws-lambda]
+  -t, --target <TARGET>  Target platform: aws-lambda, docker or vercel [default: aws-lambda]
   -o, --output <OUTPUT>  Output directory for artifacts [default: deploy]
   -h, --help             Print help
 ```
 
-Writes deployment artifacts. Two targets, and anything else is refused:
+Writes deployment artifacts. Three targets, and anything else is refused:
 
 ```text
 $ toxi deploy --target cloudflare
-✗ Unknown deploy target: cloudflare. Options: aws-lambda, docker
+✗ Unknown deploy target: cloudflare. Options: aws-lambda, docker, vercel
 ```
+
+`--target vercel` writes `vercel.json` and `.vercelignore` into the project
+root, since that is where Vercel looks, and ignores `--output`. It lists
+`toxi.toml` and whichever of `templates/`, `content/` and `migrations/`
+exist as files the function needs, and says what is left to change if
+`main` does not call `toxi::serverless::vercel::serve` yet.
 
 The binary name is read out of `[package] name` in `Cargo.toml`, so the
 generated files name the real binary.

@@ -6,14 +6,17 @@ use super::output;
 /// Generate deployment artifacts for serverless/container platforms.
 pub fn generate_artifacts(target: &str, output_dir: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = Path::new(output_dir);
-    fs::create_dir_all(out)?;
+    if target != "vercel" {
+        fs::create_dir_all(out)?;
+    }
     let name = package_name();
 
     match target {
         "aws-lambda" => generate_aws_lambda(out, &name),
         "docker" => generate_docker(out, &name),
+        "vercel" => generate_vercel(),
         other => Err(format!(
-            "Unknown deploy target: {other}. Options: aws-lambda, docker"
+            "Unknown deploy target: {other}. Options: aws-lambda, docker, vercel"
         )
         .into()),
     }
@@ -233,6 +236,26 @@ ENTRYPOINT ["/server"]
     output::info(&format!("  Wrote {}", out.join("docker-compose.yml").display()));
 
     output::success("Docker artifacts generated. See deploy/ for the Dockerfile.");
+    Ok(())
+}
+
+/// Vercel reads its config from the project root, so `--output` is not used.
+fn generate_vercel() -> Result<(), Box<dyn std::error::Error>> {
+    use super::vercel;
+    output::step("Preparing the project for Vercel Functions");
+    let root = Path::new(".");
+    for path in vercel::write_files(root)? {
+        output::info(&format!("  Wrote {path}"));
+    }
+    let main = fs::read_to_string("src/main.rs").unwrap_or_default();
+    if !main.contains("serverless::vercel") {
+        output::info("  Next: in src/main.rs, hand the router to toxi::serverless::vercel::serve");
+        output::info("  when toxi::serverless::vercel::in_vercel() is true.");
+    }
+    let manifest = fs::read_to_string("Cargo.toml").unwrap_or_default();
+    if !manifest.contains("\"vercel\"") {
+        output::info("  Next: add \"vercel\" to the toxi features in Cargo.toml.");
+    }
     Ok(())
 }
 

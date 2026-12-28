@@ -11,6 +11,7 @@ pub mod run;
 pub mod seed;
 pub mod sql_script;
 pub mod tinker;
+pub mod vercel;
 pub mod profile;
 pub mod process_manager;
 pub mod output;

@@ -10,6 +10,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+- `toxi new --serverless vercel`: an `api`, `fullstack` or `bare` project that runs as a Vercel Function, with `vercel.json` and the `vercel` feature in place. `toxi deploy --target vercel` writes the same files into an existing project.
 - `toxi new --type bare` (also `byo`): an HTTP-only project with no ORM, models, migrations or `[database]` section, ready for the data layer of your choice.
 - `toxi new --type microservice`: health and readiness endpoints, graceful shutdown with a drain delay, env-based settings, JSON logs, request ids, outbound clients with deadlines and retries, a distroless Dockerfile and a Kubernetes deployment.
 - `toxi new --type serverless`: a Lambda function that also serves plain HTTP locally, with api, event and cron entry points selected by `TOXI_HANDLER` and a Dockerfile for `provided.al2023`.

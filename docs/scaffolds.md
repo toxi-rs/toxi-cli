@@ -190,6 +190,27 @@ What it scaffolds that the others do not:
 
 `toxi.toml` gets `[queue] redis_url` rather than a `[database]` section.
 
+## `--serverless vercel`
+
+Added to `--type api`, `fullstack` or `bare`, this makes the project run as
+a Vercel Function, which is billed only while it answers a request:
+
+- the `toxi` dependency gets the `vercel` feature,
+- `main` hands the router to `toxi::serverless::vercel::serve` when
+  `toxi::serverless::vercel::in_vercel()` is true, and starts the usual
+  server otherwise,
+- `vercel.json` lists the files the function reads at run time, and
+  `.vercelignore` keeps `target/` and secrets out of the upload,
+- `DEPLOYMENT.md` gets a Vercel section.
+
+```text
+$ toxi new site --type api --serverless vercel
+```
+
+Vercel's Rust runtime finds `Cargo.toml` and `src/main.rs` and builds the
+binary. Point `DATABASE_URL` at a hosted database: the function's disk is
+read-only.
+
 ## `--type serverless`
 
 A function that runs on Lambda, and an HTTP server when it is not.

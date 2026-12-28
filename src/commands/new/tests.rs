@@ -79,6 +79,10 @@ impl Drop for Cwd {
 }
 
 fn run_test(p_type: ProjectType) {
+    run_test_on(p_type, None);
+}
+
+fn run_test_on(p_type: ProjectType, serverless: Option<&str>) {
     // A failing test poisons the lock. Taking the inner guard anyway keeps
     // one failure from reading as five, with the real one buried.
     let _guard = CWD_GUARD.lock().unwrap_or_else(|e| e.into_inner());
@@ -94,8 +98,14 @@ fn run_test(p_type: ProjectType) {
         ProjectType::Bare => "test-bare",
     };
 
-    create_project(name, Some(project_type_arg(p_type).into()), None, &[])
+    create_project(name, Some(project_type_arg(p_type).into()), None, &[], serverless)
         .expect("create_project should succeed");
+    if serverless == Some("vercel") {
+        let root = dir.path().join(name);
+        assert!(root.join("vercel.json").exists());
+        let main = std::fs::read_to_string(root.join("src/main.rs")).unwrap();
+        assert!(main.contains("serverless::vercel::serve"), "{main}");
+    }
 
     let cargo_path = dir.path().join(name).join("Cargo.toml");
     let mut content = std::fs::read_to_string(&cargo_path).expect("read Cargo.toml");
@@ -140,4 +150,14 @@ fn test_serverless_project_compiles() {
 #[test]
 fn test_bare_project_compiles() {
     run_test(ProjectType::Bare);
+}
+
+#[test]
+fn test_vercel_api_project_compiles() {
+    run_test_on(ProjectType::Api, Some("vercel"));
+}
+
+#[test]
+fn test_vercel_bare_project_compiles() {
+    run_test_on(ProjectType::Bare, Some("vercel"));
 }

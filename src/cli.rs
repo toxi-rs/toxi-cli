@@ -51,6 +51,10 @@ pub enum Commands {
         /// Comma-separated feature list accepted for compatibility with published docs
         #[arg(long, value_delimiter = ',')]
         features: Vec<String>,
+        /// Make the project ready to run as a function on this platform:
+        /// vercel. Works with --type api, fullstack or bare
+        #[arg(long, value_name = "PLATFORM")]
+        serverless: Option<String>,
     },
     /// Generate code
     Generate {
@@ -201,7 +205,7 @@ pub enum Commands {
     },
     /// Generate deployment artifacts for serverless/container targets
     Deploy {
-        /// Target platform: aws-lambda or docker
+        /// Target platform: aws-lambda, docker or vercel
         #[arg(short, long, default_value = "aws-lambda")]
         target: String,
         /// Output directory for artifacts

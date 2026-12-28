@@ -83,6 +83,7 @@ pub fn create_project(
     project_type: Option<String>,
     template: Option<String>,
     requested_features: &[String],
+    serverless: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
@@ -134,6 +135,21 @@ pub fn create_project(
             }
         }
     };
+
+    match serverless {
+        None => {}
+        Some("vercel") if matches!(p_type, ProjectType::Api | ProjectType::Fullstack | ProjectType::Bare) => {}
+        Some("vercel") => {
+            return Err("--serverless vercel works with --type api, fullstack or bare".into());
+        }
+        Some(other) => {
+            return Err(format!(
+                "Unknown platform `{other}` for --serverless. Options: vercel \
+                 (for AWS Lambda use --type serverless)"
+            )
+            .into());
+        }
+    }
 
     println!("Creating {}...", p_type.as_str().cyan());
 
@@ -222,6 +238,10 @@ Cargo.lock
 "#;
     fs::write(project_path.join(".gitignore"), gitignore)?;
 
+    if serverless == Some("vercel") {
+        make_vercel_ready(project_path)?;
+    }
+
     if !requested_features.is_empty() {
         println!(
             "{} {}",
@@ -238,6 +258,27 @@ Cargo.lock
     }
     println!("  toxi dev");
 
+    Ok(())
+}
+
+/// Feature on, `main` switched over, `vercel.json` written, guide appended.
+fn make_vercel_ready(path: &Path) -> std::io::Result<()> {
+    use crate::commands::vercel;
+    let manifest = path.join("Cargo.toml");
+    if let Some(changed) = vercel::enable_feature(&fs::read_to_string(&manifest)?) {
+        fs::write(&manifest, changed)?;
+    }
+    let main = path.join("src/main.rs");
+    if let Some(changed) = vercel::patch_main(&fs::read_to_string(&main)?) {
+        fs::write(&main, changed)?;
+    }
+    vercel::write_files(path)?;
+    let guide = path.join("DEPLOYMENT.md");
+    let mut text = fs::read_to_string(&guide).unwrap_or_default();
+    text.push('\n');
+    text.push_str(vercel::GUIDE);
+    fs::write(guide, text)?;
+    println!("{}", "Ready for Vercel: vercel.json written, main runs as a function there.".cyan());
     Ok(())
 }
 
