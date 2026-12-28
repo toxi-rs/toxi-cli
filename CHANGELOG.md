@@ -22,11 +22,14 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 - `toxi run <file.rs>` resolves the toxi crates and prints its real version.
 - `toxi new` without `--type` and without a terminal exits with a message listing the `--type` values instead of failing on the menu.
 - `toxi deploy --target aws-lambda` writes a Dockerfile that uses the project's binary name and puts the bootstrap where the Lambda base image expects it.
+- `toxi dev` and `toxi serve` pass `TOXI_ENV=development` to the app unless `--env` is given, since toxi 4 treats an unset environment as production. In production pass `--env production` or run the binary directly.
 - `toxi deploy --target docker` binds the server to all interfaces, runs as `nonroot` on a distroless base, and gives the container a 30 second stop grace period.
 
 ### Changed
 
+- `toxi new` generates projects that depend on toxi 4. Existing 3.x projects are not touched; see the toxi 4.0.0 upgrade notes to move them.
 - Built on the 4 series of toxi-db, toxi-config and toxi-queue.
+- The minimum supported Rust version is now 1.89.
 - Dropped dependencies the CLI did not use, including `hyper` and several toxi crates, so installing it compiles less.
 
 ## 3.2.1 - 2026-12-17
