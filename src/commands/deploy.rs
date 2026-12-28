@@ -253,8 +253,8 @@ fn generate_vercel() -> Result<(), Box<dyn std::error::Error>> {
         output::info("  when toxi::serverless::vercel::in_vercel() is true.");
     }
     let manifest = fs::read_to_string("Cargo.toml").unwrap_or_default();
-    if !manifest.contains("\"vercel\"") {
-        output::info("  Next: add \"vercel\" to the toxi features in Cargo.toml.");
+    if !manifest.contains("\"serverless\"") {
+        output::info("  Next: add \"serverless\" to the toxi features in Cargo.toml.");
     }
     Ok(())
 }

@@ -54,18 +54,18 @@ pub(crate) fn write_files(path: &Path) -> std::io::Result<Vec<String>> {
     Ok(wrote)
 }
 
-/// Add the `vercel` feature to the `toxi` dependency line.
+/// Add the `serverless` feature to the `toxi` dependency line.
 pub(crate) fn enable_feature(manifest: &str) -> Option<String> {
     let mut out = String::with_capacity(manifest.len() + 16);
     let mut done = false;
     for line in manifest.lines() {
         let trimmed = line.trim_start();
-        if !done && trimmed.starts_with("toxi = {") && !line.contains("\"vercel\"") {
+        if !done && trimmed.starts_with("toxi = {") && !line.contains("\"serverless\"") {
             let changed = if let Some(at) = line.find("features = [") {
                 let at = at + "features = [".len();
-                format!("{}\"vercel\", {}", &line[..at], &line[at..])
+                format!("{}\"serverless\", {}", &line[..at], &line[at..])
             } else {
-                line.replacen(" }", ", features = [\"vercel\"] }", 1)
+                line.replacen(" }", ", features = [\"serverless\"] }", 1)
             };
             out.push_str(&changed);
             done = true;
@@ -131,14 +131,14 @@ mod tests {
     fn feature_goes_into_an_existing_list() {
         let m = "[dependencies]\ntoxi = { version = \"4\", features = [\"full\"] }\n";
         let out = enable_feature(m).unwrap();
-        assert!(out.contains("features = [\"vercel\", \"full\"]"), "{out}");
+        assert!(out.contains("features = [\"serverless\", \"full\"]"), "{out}");
     }
 
     #[test]
     fn feature_list_is_added_when_there_is_none() {
         let m = "toxi = { version = \"4\", default-features = false }\n";
         let out = enable_feature(m).unwrap();
-        assert!(out.contains("default-features = false, features = [\"vercel\"] }"), "{out}");
+        assert!(out.contains("default-features = false, features = [\"serverless\"] }"), "{out}");
     }
 
     #[test]

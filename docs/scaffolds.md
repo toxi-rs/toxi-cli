@@ -195,7 +195,7 @@ What it scaffolds that the others do not:
 Added to `--type api`, `fullstack` or `bare`, this makes the project run as
 a Vercel Function, which is billed only while it answers a request:
 
-- the `toxi` dependency gets the `vercel` feature,
+- the `toxi` dependency gets the `serverless` feature,
 - `main` hands the router to `toxi::serverless::vercel::serve` when
   `toxi::serverless::vercel::in_vercel()` is true, and starts the usual
   server otherwise,

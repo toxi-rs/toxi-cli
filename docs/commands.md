@@ -51,7 +51,7 @@ Options:
   -h, --help                         Print help
 ```
 
-`--serverless vercel` turns on the `vercel` feature, makes `main` hand the
+`--serverless vercel` turns on the `serverless` feature, makes `main` hand the
 router to `toxi::serverless::vercel::serve` when it runs on Vercel, and
 writes `vercel.json` and `.vercelignore`. Off Vercel the project starts as
 a normal server. See [scaffolds.md](scaffolds.md#--serverless-vercel).
