@@ -16,4 +16,4 @@ pub mod profile;
 pub mod process_manager;
 pub mod output;
 
-pub use new::create_project;
+pub use new::create_project_with_orm;

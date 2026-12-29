@@ -55,6 +55,10 @@ pub enum Commands {
         /// vercel. Works with --type api, fullstack or bare
         #[arg(long, value_name = "PLATFORM")]
         serverless: Option<String>,
+        /// Data layer to wire in: diesel, seaorm, sqlx, toxi-db or none.
+        /// diesel, seaorm, sqlx and none use the bare layout
+        #[arg(long, value_name = "ORM")]
+        orm: Option<String>,
     },
     /// Generate code
     Generate {
@@ -283,11 +287,14 @@ pub enum Generator {
 
 #[derive(Subcommand)]
 pub enum MigrateCommand {
-    /// Create a new migration
+    /// Create a new migration, with the project's tool when it has one
+    #[command(visible_aliases = ["new", "generate"])]
     Create { name: String },
     /// Run pending migrations
+    #[command(visible_alias = "up")]
     Run,
     /// Revert the last migration
+    #[command(visible_aliases = ["rollback", "down"])]
     Revert,
     /// Show migration status
     Status,

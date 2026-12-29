@@ -10,6 +10,10 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Added
 
+- `toxi migrate` delegates to diesel_cli, SeaORM's migration crate, sqlx-cli or refinery. Set `[migrations] tool`, or the CLI reads it from `Cargo.toml`. `run`, `revert`, `status` and `toxi generate migration` all go to the tool, and a missing tool is reported with its install command.
+- `[migrations] new` for a custom command behind `toxi generate migration`, with `{name}` filled in.
+- `toxi new --orm diesel|seaorm|sqlx|toxi-db|none`, which scaffolds a working CRUD project on that data layer with its migrations set up.
+- `toxi migrate up`, `down`, `rollback`, `new` and `generate` as aliases.
 - `toxi new --serverless vercel`: an `api`, `fullstack` or `bare` project that runs as a Vercel Function, with `vercel.json` and the `serverless` feature in place. `toxi deploy --target vercel` writes the same files into an existing project.
 - `toxi new --type bare` (also `byo`): an HTTP-only project with no ORM, models, migrations or `[database]` section, ready for the data layer of your choice.
 - `toxi new --type microservice`: health and readiness endpoints, graceful shutdown with a drain delay, env-based settings, JSON logs, request ids, outbound clients with deadlines and retries, a distroless Dockerfile and a Kubernetes deployment.

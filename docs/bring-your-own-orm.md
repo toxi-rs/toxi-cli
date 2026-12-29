@@ -3,7 +3,31 @@
 Toxi works with any data layer. The `bare` project type depends on the
 HTTP layer only and leaves the database to you.
 
-## Scaffold it
+## Scaffold it with your ORM
+
+```bash
+toxi new widgets --orm diesel    # or seaorm, sqlx
+```
+
+That is the bare layout below with the data layer already wired in: the
+dependencies, a `main.rs` with a small CRUD API (router state, an extractor
+that hands out a connection, error mapping, a transaction), a first
+migration, and `[migrations] tool` in `toxi.toml` so `toxi migrate` runs
+the ORM's own tool. Every project starts on SQLite and says in its
+`Cargo.toml` how to move to Postgres or MySQL.
+
+| `--orm` | You get |
+|---|---|
+| `diesel` | Diesel on r2d2, queries on the blocking pool, `migrations/` for diesel_cli, `src/schema.rs`, migrations applied at start |
+| `seaorm` | SeaORM, an entity in `src/widget.rs`, a `migration/` crate in the workspace, migrations applied at start |
+| `sqlx` | plain sqlx, reversible `migrations/` for sqlx-cli, `sqlx::migrate!` at start |
+| `toxi-db` | the `api` project type, which is built on toxi-db |
+| `none` | the bare layout, nothing wired in |
+
+`--orm diesel`, `seaorm`, `sqlx` and `none` go with `--type bare` or no
+`--type`. The other project types are built around toxi-db.
+
+## Or start from nothing
 
 ```bash
 toxi new widgets --type bare
@@ -173,14 +197,16 @@ Most of the CLI does not care what your data layer is. These do:
 | Command | What it assumes |
 |---|---|
 | `toxi generate model` | writes `#[derive(Model, sqlx::FromRow)]` over `toxi::db`, so the file will not compile without the `database` feature |
-| `toxi migrate run\|revert\|status` | connects with `toxi_db::DbPool` and keeps a `_migrations` table, unless `[migrations]` names a command |
+| `toxi migrate run\|revert\|status` | runs plain `.sql` files with its own built-in runner and keeps a `_migrations` table, unless `[migrations]` names a tool or a command, or `Cargo.toml` names a known ORM |
 | `toxi make-migrations` | scans `src/models` for `#[derive(Model)]` and diffs against the live schema. This one has no other mode |
-| `toxi seed run` | connects with `toxi_db::DbPool` and runs the `.sql` files in `seeds/`, unless `[seeds] run` names a command |
+| `toxi seed run` | runs the `.sql` files in `seeds/` itself, on SQLite, Postgres or MySQL, unless `[seeds] run` names a command |
 | `toxi doctor` | reports on `[database] url`, and connects with `toxi_db::DbPool` when toxi-db is what runs the migrations |
 
-A `[migrations]` or `[seeds]` table in `toxi.toml` points the migration and
-seed commands at whatever tool your database actually has, which is the
-subject of [foreign-databases.md](foreign-databases.md).
+The built-in runners live in the CLI, so they work even when your app does
+not depend on toxi-db. A `[migrations]` or `[seeds]` table in `toxi.toml`
+points the commands at whatever tool your project actually uses; see
+[Migrations](#migrations) below and
+[foreign-databases.md](foreign-databases.md).
 
 `toxi generate migration` and `toxi generate seeder` only write timestamped
 files, in the directory and with the extension those tables ask for, so
@@ -195,6 +221,119 @@ Everything else, `new`, `dev`, `serve`, `build`, `generate route`,
 `tinker`, `run`, `profile`, `deploy` and `pm2`, works the same whatever is
 underneath.
 
+## Migrations
+
+`toxi migrate` delegates to the migration tool your ORM comes with. Name it
+in `toxi.toml`:
+
+```toml
+[database]
+url = "postgres://localhost/app"   # handed to the tool as DATABASE_URL
+
+[migrations]
+tool = "diesel"
+```
+
+or leave `tool` out: when `Cargo.toml` depends on `diesel`, `sea-orm` or
+`refinery`, that is the tool. `sqlx` counts too when toxi-db is not in the
+build. `tool = "toxi-db"` keeps the built-in runner whatever `Cargo.toml`
+says.
+
+### Diesel
+
+```toml
+[migrations]
+tool = "diesel"
+dir = "migrations"   # the default
+```
+
+| toxi | runs |
+|---|---|
+| `toxi migrate run` | `diesel migration run --migration-dir migrations` |
+| `toxi migrate revert` | `diesel migration revert --migration-dir migrations` |
+| `toxi migrate status` | `diesel migration list --migration-dir migrations` |
+| `toxi generate migration add_users` | `diesel migration generate --migration-dir migrations add_users` |
+
+Install diesel_cli with the backends you use:
+
+```bash
+cargo install diesel_cli --no-default-features --features postgres,sqlite
+```
+
+### SeaORM
+
+```toml
+[migrations]
+tool = "sea-orm"
+dir = "migration"   # the default: SeaORM keeps migrations in a crate
+```
+
+Each verb runs the migration crate's own binary from inside `migration/`,
+the same thing `sea-orm-cli migrate` does, so nothing extra has to be
+installed: `up`, `down`, `status` and `generate <name>`. Make the crate
+with `sea-orm-cli migrate init` if you do not have one yet;
+`toxi new --orm seaorm` writes it for you.
+
+### sqlx
+
+```toml
+[migrations]
+tool = "sqlx"
+```
+
+| toxi | runs |
+|---|---|
+| `toxi migrate run` | `sqlx migrate run --source migrations` |
+| `toxi migrate revert` | `sqlx migrate revert --source migrations` |
+| `toxi migrate status` | `sqlx migrate info --source migrations` |
+| `toxi generate migration add_users` | `sqlx migrate add -r --source migrations add_users` |
+
+```bash
+cargo install sqlx-cli --no-default-features --features rustls,postgres,sqlite
+```
+
+### refinery
+
+```toml
+[migrations]
+tool = "refinery"
+```
+
+`toxi migrate run` runs `refinery migrate -e DATABASE_URL -p migrations`.
+`toxi generate migration add_users` writes the next `V{n}__add_users.sql`.
+refinery has no down migrations and no status command, so `revert` and
+`status` say so and stop.
+
+### Anything else
+
+Name the commands yourself. Each one is a shell line or an argv list, with
+`{dir}`, `{url}` and, for `new`, `{name}` filled in:
+
+```toml
+[migrations]
+runner = "command"
+run = "./bin/migrate up"
+revert = "./bin/migrate down"
+status = "./bin/migrate status"
+new = ["./bin/migrate", "create", "{name}"]
+```
+
+A command set next to `tool` replaces that one verb and keeps the rest.
+
+### When the tool is missing
+
+The CLI checks before it starts anything:
+
+```text
+$ toxi migrate run
+error: `diesel` was not found on PATH, and `diesel migration run --migration-dir migrations` needs it.
+This project's migrations run with diesel (set in toxi.toml). Install it with:
+  cargo install diesel_cli --no-default-features --features postgres,sqlite
+  (pick the backends you use; mysql is the third)
+```
+
+`toxi doctor` shows the same thing ahead of time, one line per verb.
+
 ## Adapting a project that was not scaffolded bare
 
 An existing `api` or `fullstack` project is three edits away:
@@ -204,10 +343,9 @@ An existing `api` or `fullstack` project is three edits away:
    plus the features you still use.
 2. Add your ORM, and delete `src/models/` if it holds generated `Model`
    derives.
-3. In `toxi.toml`, the `[database]` section is only read by `toxi-db`,
-   `toxi doctor` and the migration commands. Leave it for those, or delete
-   it and put the URL in `[env]` or `.env` under whatever name your ORM
-   wants.
+3. In `toxi.toml`, the `[database]` section is read by `toxi-db`,
+   `toxi doctor` and the migration commands, which pass it on as
+   `DATABASE_URL`. Keep it, and set `[migrations] tool` to your ORM's.
 
 Nothing else in the scaffold refers to `toxi-db`. The routes, controllers,
 services, middleware, validators, jobs, policies and events the generators

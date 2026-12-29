@@ -29,7 +29,8 @@ run = "./scripts/cql-seed.sh"
 
 | Key | |
 |---|---|
-| `runner` | `"toxi-db"` or `"command"`. Leave it out and each verb uses its command if one is named and toxi-db otherwise |
+| `runner` | `"toxi-db"` or `"command"`, or a known tool: `"diesel"`, `"sea-orm"`, `"sqlx"`, `"refinery"`. Leave it out and each verb uses its command if one is named and toxi-db otherwise. `tool` is the same key |
+| `new` | what `toxi generate migration <name>` runs, with `{name}` filled in. Without it the CLI writes the file |
 | `dir`, `extension` | where the files live and what they are called. `toxi generate migration` and `toxi seed run` both read these |
 | `template` | a file whose contents `toxi generate migration` writes, with `{{name}}` and `{{timestamp}}` filled in |
 | `run`, `revert`, `status` | what `toxi migrate run`, `revert` and `status` run |
@@ -409,21 +410,19 @@ $ sqlx migrate revert --source db/migrations
 Applied 20261223133842/revert create widgets (2.373894ms)
 ```
 
-Create the files with `sqlx migrate add -r`, since sqlx wants its own
-`.up.sql` and `.down.sql` pair. `toxi generate migration` is there for
-tools that take one file.
+`tool = "sqlx"` sets all three lines, and `new` as well, so
+`toxi generate migration` runs `sqlx migrate add -r` and you get sqlx's own
+`.up.sql` and `.down.sql` pair. The same goes for `tool = "diesel"`,
+`"sea-orm"` and `"refinery"`; see
+[bring-your-own-orm.md](bring-your-own-orm.md#migrations).
 
 ## diesel, golang-migrate, SurrealDB, MongoDB
 
-Same table, different line:
+Same table, different line. diesel is one word:
 
 ```toml
 [migrations]
-runner = "command"
-dir = "migrations"
-run = "diesel migration run --migration-dir {dir}"
-revert = "diesel migration revert --migration-dir {dir}"
-status = "diesel migration list --migration-dir {dir}"
+tool = "diesel"
 ```
 
 ```toml

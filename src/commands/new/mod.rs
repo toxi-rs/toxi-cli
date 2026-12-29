@@ -11,6 +11,7 @@ mod config_toml;
 mod deployment;
 mod main_rs;
 mod microservice;
+pub mod orm;
 mod readme;
 mod serverless;
 mod test_file;
@@ -78,13 +79,45 @@ fn is_interactive() -> bool {
     std::io::stdin().is_terminal()
 }
 
-pub fn create_project(
+/// `toxi new` with `--orm`. diesel, seaorm, sqlx and none are the bare
+/// layout with that data layer; toxi-db is what api and the rest already use.
+pub fn create_project_with_orm(
     name: &str,
     project_type: Option<String>,
     template: Option<String>,
     requested_features: &[String],
     serverless: Option<&str>,
+    orm: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let orm = orm
+        .map(|o| {
+            orm::Orm::parse(o).ok_or_else(|| format!("Unknown --orm `{o}`. Options: {}", orm::ORMS))
+        })
+        .transpose()?;
+    let mut project_type = project_type;
+    if let Some(o) = orm {
+        let given = project_type.as_deref().or(template.as_deref()).and_then(ProjectType::from_str);
+        match (o, given) {
+            (orm::Orm::ToxiDb, None) => project_type = Some("api".into()),
+            (orm::Orm::ToxiDb, Some(ProjectType::Bare)) => {
+                return Err("--orm toxi-db is what --type api, fullstack and microservice use. \
+                     Pick one of those, or leave --type off for api."
+                    .into())
+            }
+            (orm::Orm::ToxiDb, Some(_)) => {}
+            (_, None | Some(ProjectType::Bare)) => project_type = Some("bare".into()),
+            (o, Some(t)) => {
+                return Err(format!(
+                    "--orm {} builds on the bare layout, and --type {} is built around toxi-db. \
+                     Leave --type off, or use --type bare.",
+                    o.label(),
+                    t.as_str()
+                )
+                .into())
+            }
+        }
+    }
+    let template = if orm.is_some() { None } else { template };
     println!(
         "{}",
         format!("Initializing new Toxi project: {}", name)
@@ -238,6 +271,11 @@ Cargo.lock
 "#;
     fs::write(project_path.join(".gitignore"), gitignore)?;
 
+    if let Some(o) = orm.filter(|o| o.is_foreign()) {
+        orm::apply(project_path, o)?;
+        println!("{}", format!("Data layer: {}. Migrations run with `toxi migrate`.", o.label()).cyan());
+    }
+
     if serverless == Some("vercel") {
         make_vercel_ready(project_path)?;
     }
@@ -253,7 +291,7 @@ Cargo.lock
     println!("\n{}", "Project created successfully!".green().bold());
     println!("\nNext steps:");
     println!("  cd {}", name);
-    if !matches!(p_type, ProjectType::Bare) {
+    if !matches!(p_type, ProjectType::Bare) || orm.is_some_and(|o| o.is_foreign()) {
         println!("  toxi migrate");
     }
     println!("  toxi dev");

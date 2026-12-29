@@ -98,7 +98,7 @@ fn run_test_on(p_type: ProjectType, serverless: Option<&str>) {
         ProjectType::Bare => "test-bare",
     };
 
-    create_project(name, Some(project_type_arg(p_type).into()), None, &[], serverless)
+    create_project_with_orm(name, Some(project_type_arg(p_type).into()), None, &[], serverless, None)
         .expect("create_project should succeed");
     if serverless == Some("vercel") {
         let root = dir.path().join(name);
@@ -160,4 +160,71 @@ fn test_vercel_api_project_compiles() {
 #[test]
 fn test_vercel_bare_project_compiles() {
     run_test_on(ProjectType::Bare, Some("vercel"));
+}
+
+/// `--orm` scaffolds build their ORM from scratch, which is minutes per
+/// project, so these run on request: `cargo test -- --ignored orm`.
+fn run_orm_test(orm: &str) {
+    let _guard = CWD_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let _cwd = Cwd(std::env::current_dir().expect("current_dir"));
+    std::env::set_current_dir(dir.path()).expect("chdir");
+
+    let name = format!("test-{orm}");
+    create_project_with_orm(&name, None, None, &[], None, Some(orm)).expect("create_project");
+    let root = dir.path().join(&name);
+    let toml = std::fs::read_to_string(root.join("toxi.toml")).unwrap();
+    assert!(toml.contains("[migrations]") && toml.contains("tool = "), "{toml}");
+
+    let cargo_path = root.join("Cargo.toml");
+    let mut content = std::fs::read_to_string(&cargo_path).unwrap();
+    assert!(!content.contains("Your data layer goes here"), "{content}");
+    content.push_str(&patch_section());
+    std::fs::write(&cargo_path, content).unwrap();
+
+    let output = std::process::Command::new("cargo")
+        .args(["build", "--tests"])
+        .current_dir(&root)
+        .output()
+        .expect("cargo build");
+    assert!(
+        output.status.success(),
+        "cargo build failed for --orm {orm}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+#[ignore = "builds diesel"]
+fn orm_diesel_project_compiles() {
+    run_orm_test("diesel");
+}
+
+#[test]
+#[ignore = "builds sea-orm"]
+fn orm_seaorm_project_compiles() {
+    run_orm_test("seaorm");
+}
+
+#[test]
+#[ignore = "builds sqlx"]
+fn orm_sqlx_project_compiles() {
+    run_orm_test("sqlx");
+}
+
+#[test]
+fn orm_flags_that_do_not_fit_together_are_refused() {
+    let _guard = CWD_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let _cwd = Cwd(std::env::current_dir().expect("current_dir"));
+    std::env::set_current_dir(dir.path()).expect("chdir");
+    let err = create_project_with_orm("a", Some("api".into()), None, &[], None, Some("diesel"))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("bare"), "{err}");
+    let err = create_project_with_orm("b", Some("bare".into()), None, &[], None, Some("toxi-db"))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("api"), "{err}");
+    assert!(create_project_with_orm("c", None, None, &[], None, Some("mongo")).is_err());
 }

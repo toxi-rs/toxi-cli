@@ -8,6 +8,14 @@ type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
 
 pub fn create_migration(name: &str) -> Fallible<()> {
     let runner = Runner::load()?;
+    if runner.is_declared(Verb::New) {
+        return runner.dispatch_new(name);
+    }
+    if runner.tool == Some(super::db_runner::Tool::Refinery) {
+        let path = super::db_runner::refinery_new(&runner.migrations.dir, name)?;
+        println!("✅ Created migration: {}", path.display());
+        return Ok(());
+    }
     let path = write_stub(&runner.migrations, name, "migration")?;
 
     println!("✅ Created migration: {}", path.display());

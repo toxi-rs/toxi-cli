@@ -48,13 +48,22 @@ pub(super) fn check_runner(report: &mut Report, runner: &db_runner::Runner) {
         report.ok("runner", "toxi-db, built in");
         return;
     }
-    report.ok("runner", "commands named in toxi.toml");
+    match runner.tool {
+        Some(t) if runner.detected => report.ok("runner", format!("{}, found in Cargo.toml", t.name())),
+        Some(t) => report.ok("runner", format!("{}, set in toxi.toml", t.name())),
+        None => report.ok("runner", "commands named in toxi.toml"),
+    }
 
     for verb in db_runner::Verb::ALL {
         match runner.spec(verb) {
             Some(spec) => {
                 let line = runner.display(spec);
-                match spec.program() {
+                // sea-orm's preset is a shell line that opens with `cd`
+                let program = match runner.tool {
+                    Some(t) if t.preset(verb).as_ref() == Some(spec) => Some(t.program().to_string()),
+                    _ => spec.program(),
+                };
+                match program {
                     Some(program) if !on_path(&program) => report.bad(
                         verb.label(),
                         format!("{line} ({program} is not on PATH)"),
@@ -63,6 +72,12 @@ pub(super) fn check_runner(report: &mut Report, runner: &db_runner::Runner) {
                     _ => report.ok(verb.label(), line),
                 }
             }
+            None if verb == db_runner::Verb::New => report.ok(verb.label(), "toxi writes the file"),
+            None if runner.refusal(verb).is_some() && runner.tool.is_some() => report.warn(
+                verb.label(),
+                runner.refusal(verb).unwrap_or_default(),
+                format!("`{}` will say so and stop", verb.command()),
+            ),
             None if runner.handles(verb) => report.warn(
                 verb.label(),
                 "no command configured",

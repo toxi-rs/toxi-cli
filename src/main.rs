@@ -32,8 +32,16 @@ async fn main() {
             template,
             features,
             serverless,
+            orm,
         } => {
-            commands::create_project(&name, project_type, template, &features, serverless.as_deref())
+            commands::create_project_with_orm(
+                &name,
+                project_type,
+                template,
+                &features,
+                serverless.as_deref(),
+                orm.as_deref(),
+            )
         }
         Commands::Make { generator } | Commands::Generate { generator } => {
             run_generator(generator)

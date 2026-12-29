@@ -48,6 +48,7 @@ Options:
       --template <TEMPLATE>          The same thing under another name. Aliases: web = fullstack, minimal = api, byo = bare
       --features <FEATURES>          Comma-separated feature list accepted for compatibility with published docs
       --serverless <PLATFORM>        Make the project ready to run as a function on this platform: vercel. Works with --type api, fullstack or bare
+      --orm <ORM>                    Data layer to wire in: diesel, seaorm, sqlx, toxi-db or none. diesel, seaorm, sqlx and none use the bare layout
   -h, --help                         Print help
 ```
 
@@ -55,6 +56,11 @@ Options:
 router to `toxi::serverless::vercel::serve` when it runs on Vercel, and
 writes `vercel.json` and `.vercelignore`. Off Vercel the project starts as
 a normal server. See [scaffolds.md](scaffolds.md#--serverless-vercel).
+
+`--orm diesel`, `seaorm` or `sqlx` writes the bare layout with that data
+layer wired in and `[migrations] tool` set, so `toxi migrate` runs the
+ORM's own tool. `--orm toxi-db` is the `api` type. See
+[bring-your-own-orm.md](bring-your-own-orm.md).
 
 `--type` and `--template` take the same values and the first one given
 wins. `web` means `fullstack`, `minimal` means `api`, `byo` means `bare`,
@@ -360,9 +366,9 @@ Edit the file to add your seed data.
 Usage: toxi migrate [COMMAND]
 
 Commands:
-  create  Create a new migration
-  run     Run pending migrations
-  revert  Revert the last migration
+  create  Create a new migration, with the project's tool when it has one [aliases: new, generate]
+  run     Run pending migrations [alias: up]
+  revert  Revert the last migration [aliases: rollback, down]
   status  Show migration status
   make    Generate a declarative migration
   help    Print this message or the help of the given subcommand(s)
@@ -373,11 +379,13 @@ Options:
 
 With no subcommand it runs `run`.
 
-`run`, `revert` and `status` go to toxi-db unless `[migrations]` in
-`toxi.toml` names a command to run instead, in which case they go to that:
-sqlx, diesel, `cqlsh`, a shell script. See
-[docs/foreign-databases.md](foreign-databases.md). Everything below is the
-toxi-db path.
+`run`, `revert`, `status` and `create` go to the project's migration tool
+when it has one: `[migrations] tool = "diesel"`, `"sea-orm"`, `"sqlx"` or
+`"refinery"` in `toxi.toml`, or the same found in `Cargo.toml`. See
+[bring-your-own-orm.md](bring-your-own-orm.md#migrations). A `[migrations]`
+table can also name any command, `cqlsh` or a shell script; see
+[foreign-databases.md](foreign-databases.md). Everything below is the
+built-in runner, which needs no toxi-db in your app.
 
 The database URL comes from `DATABASE_URL`, falling back to
 `[database] url` in `toxi.toml`. Neither set is an error, not a silent

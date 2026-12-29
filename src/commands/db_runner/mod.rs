@@ -1,8 +1,10 @@
 //! Which tool runs this project's migrations and seeds.
 //!
-//! `toxi-db` unless `toxi.toml` says otherwise. A `[migrations]` or `[seeds]`
-//! table naming commands switches those commands over to the named tool, with
-//! the directory and the database url handed down in the environment.
+//! `toxi-db` unless `toxi.toml` says otherwise or Cargo.toml names a known
+//! tool. `[migrations] tool = "diesel"` (or sea-orm, sqlx, refinery) fills
+//! in every verb; a `[migrations]` or `[seeds]` table naming commands
+//! switches those commands over to the named tool, with the directory and
+//! the database url handed down in the environment.
 //!
 //! The child also inherits every value `toxi.toml` injects into the
 //! environment, so `[cassandra] hosts = "..."` reaches the tool as
@@ -47,9 +49,15 @@ impl Spec {
     }
 }
 
+mod preflight;
+mod tools;
+pub use tools::{refinery_new, Tool};
+
 #[derive(Debug, Default, Deserialize)]
 struct MigrationsSection {
     runner: Option<String>,
+    tool: Option<String>,
+    new: Option<Spec>,
     dir: Option<String>,
     extension: Option<String>,
     template: Option<String>,
@@ -84,10 +92,12 @@ pub enum Verb {
     Revert,
     Status,
     Seed,
+    /// A new migration file. Never a refusal: without a command, toxi writes one.
+    New,
 }
 
 impl Verb {
-    pub const ALL: [Verb; 4] = [Verb::Run, Verb::Revert, Verb::Status, Verb::Seed];
+    pub const ALL: [Verb; 5] = [Verb::Run, Verb::Revert, Verb::Status, Verb::New, Verb::Seed];
 
     /// How doctor names the row.
     pub fn label(self) -> &'static str {
@@ -96,6 +106,7 @@ impl Verb {
             Verb::Revert => "migrate revert",
             Verb::Status => "migrate status",
             Verb::Seed => "seed run",
+            Verb::New => "migrate new",
         }
     }
 
@@ -105,6 +116,7 @@ impl Verb {
             Verb::Revert => "toxi migrate revert",
             Verb::Status => "toxi migrate status",
             Verb::Seed => "toxi seed run",
+            Verb::New => "toxi generate migration",
         }
     }
 
@@ -114,6 +126,7 @@ impl Verb {
             Verb::Revert => "[migrations] revert",
             Verb::Status => "[migrations] status",
             Verb::Seed => "[seeds] run",
+            Verb::New => "[migrations] new",
         }
     }
 }
@@ -123,10 +136,16 @@ pub struct Runner {
     /// `runner = "command"`, which turns an unset verb into an error rather
     /// than a quiet fall back to toxi-db.
     forced: bool,
+    /// Set by `tool = ...` or found in Cargo.toml.
+    pub tool: Option<Tool>,
+    /// True when the tool came from Cargo.toml rather than toxi.toml.
+    pub detected: bool,
     declared: BTreeMap<&'static str, Spec>,
     pub migrations: Files,
     pub seeds: Files,
     pub unknown_keys: Vec<String>,
+    /// `{name}` for the command running right now.
+    name: std::cell::RefCell<Option<String>>,
 }
 
 impl Runner {
@@ -134,15 +153,26 @@ impl Runner {
         let config = toxi_config::Config::load()?;
         let migrations: MigrationsSection = section(&config, "migrations")?;
         let seeds: SeedsSection = section(&config, "seeds")?;
-        Self::assemble(migrations, seeds)
+        let manifest = std::fs::read_to_string("Cargo.toml").ok();
+        Self::assemble_with(migrations, seeds, manifest.as_deref())
     }
 
+    #[cfg(test)]
     fn assemble(migrations: MigrationsSection, seeds: SeedsSection) -> Fallible<Self> {
+        Self::assemble_with(migrations, seeds, None)
+    }
+
+    fn assemble_with(
+        migrations: MigrationsSection,
+        seeds: SeedsSection,
+        manifest: Option<&str>,
+    ) -> Fallible<Self> {
         let mut declared = BTreeMap::new();
         for (verb, spec) in [
             (Verb::Run, &migrations.run),
             (Verb::Revert, &migrations.revert),
             (Verb::Status, &migrations.status),
+            (Verb::New, &migrations.new),
             (Verb::Seed, &seeds.run),
         ] {
             if let Some(spec) = spec {
@@ -153,11 +183,33 @@ impl Runner {
             }
         }
 
-        let forced = match migrations.runner.as_deref().map(str::trim) {
-            None => false,
+        // `tool` and `runner` are the same key under two names.
+        let choice = match (migrations.tool.as_deref(), migrations.runner.as_deref()) {
+            (Some(a), Some(b)) if a.trim() != b.trim() => {
+                return Err(format!(
+                    "[migrations] sets tool = {a:?} and runner = {b:?}. Keep one."
+                )
+                .into())
+            }
+            (Some(a), _) | (None, Some(a)) => Some(a.trim().to_string()),
+            (None, None) => None,
+        };
+
+        let mut tool = None;
+        let mut detected = false;
+        let forced = match choice.as_deref() {
+            None => {
+                // Nothing said: a known tool in Cargo.toml wins over toxi-db,
+                // unless a command is declared, which says enough.
+                if declared.keys().all(|k| *k == Verb::Seed.key()) {
+                    tool = manifest.and_then(Tool::detect);
+                    detected = tool.is_some();
+                }
+                tool.is_some()
+            }
             Some("command") => true,
             Some("toxi-db") => {
-                if let Some(key) = declared.keys().next() {
+                if let Some(key) = declared.keys().find(|k| **k != Verb::New.key()) {
                     return Err(format!(
                         "[migrations] runner is \"toxi-db\", and {key} names a command. \
                          Pick one: drop the command, or set runner = \"command\"."
@@ -166,14 +218,31 @@ impl Runner {
                 }
                 false
             }
-            Some(other) => {
-                return Err(format!(
-                    "[migrations] runner is {other:?}. It takes \"toxi-db\", the default, \
-                     or \"command\"."
-                )
-                .into())
-            }
+            Some(other) => match Tool::parse(other) {
+                Some(t) => {
+                    tool = Some(t);
+                    true
+                }
+                None => {
+                    return Err(format!(
+                        "[migrations] tool is {other:?}. It takes {}.",
+                        Tool::NAMES
+                    )
+                    .into())
+                }
+            },
         };
+        // The tool's commands fill whatever was not spelled out.
+        if let Some(t) = tool {
+            for verb in [Verb::Run, Verb::Revert, Verb::Status, Verb::New] {
+                if !declared.contains_key(verb.key()) {
+                    if let Some(spec) = t.preset(verb) {
+                        declared.insert(verb.key(), spec);
+                    }
+                }
+            }
+        }
+        let default_dir = tool.map(Tool::default_dir).unwrap_or("migrations");
 
         let mut unknown_keys: Vec<String> = migrations
             .rest
@@ -185,9 +254,11 @@ impl Runner {
 
         Ok(Self {
             forced,
+            tool,
+            detected,
             declared,
             migrations: Files {
-                dir: PathBuf::from(dir_or(migrations.dir, "migrations")),
+                dir: PathBuf::from(dir_or(migrations.dir, default_dir)),
                 extension: ext_or(migrations.extension, "sql"),
                 template: migrations.template.map(PathBuf::from),
             },
@@ -197,6 +268,7 @@ impl Runner {
                 template: seeds.template.map(PathBuf::from),
             },
             unknown_keys,
+            name: Default::default(),
         })
     }
 
@@ -216,13 +288,19 @@ impl Runner {
 
     /// True when this verb must not fall back to toxi-db.
     pub fn handles(&self, verb: Verb) -> bool {
+        if verb == Verb::New || verb == Verb::Seed {
+            return self.is_declared(verb) || (verb == Verb::Seed && self.forced && self.tool.is_none());
+        }
         self.forced || self.is_declared(verb)
     }
 
     /// What `verb` cannot do here, in words, or `None` when it can.
     pub fn refusal(&self, verb: Verb) -> Option<String> {
-        if !self.forced || self.is_declared(verb) {
+        if !self.handles(verb) || self.is_declared(verb) {
             return None;
+        }
+        if let Some(why) = self.tool.and_then(|t| t.cannot(verb)) {
+            return Some(why.to_string());
         }
         Some(format!(
             "`{}` is not configured. [migrations] runner is \"command\", and no \
@@ -239,7 +317,13 @@ impl Runner {
             return Err(refusal.into());
         }
         let spec = self.spec(verb).ok_or("no command declared")?;
-        self.exec(spec)
+        self.exec(spec, None)
+    }
+
+    /// `toxi generate migration <name>` through the declared command.
+    pub fn dispatch_new(&self, name: &str) -> Fallible<()> {
+        let spec = self.spec(Verb::New).ok_or("no command declared")?;
+        self.exec(spec, Some(name))
     }
 
     /// `{dir}`, `{seeds}`, `{ext}` and `{url}` in a declared command.
@@ -250,6 +334,7 @@ impl Runner {
     /// works as it looks.
     fn substitute(&self, text: &str, url: Option<&str>) -> Fallible<String> {
         let mut out = text
+            .replace("{name}", self.name.borrow().as_deref().unwrap_or("{name}"))
             .replace("{dir}", &self.migrations.dir.display().to_string())
             .replace("{seeds}", &self.seeds.dir.display().to_string())
             .replace("{ext}", &self.migrations.extension);
@@ -281,8 +366,10 @@ impl Runner {
             .unwrap_or_else(|_| spec.printable())
     }
 
-    fn exec(&self, spec: &Spec) -> Fallible<()> {
-        let url = crate::commands::sql_script::load_database_url().ok();
+    fn exec(&self, spec: &Spec, name: Option<&str>) -> Fallible<()> {
+        *self.name.borrow_mut() = name.map(str::to_string);
+        self.preflight(spec)?;
+        let url = tool_url();
         // The echoed line keeps `{url}` as written, so a password in the
         // connection string does not end up in a terminal scrollback.
         let shown = self.render(spec, Some("{url}"))?;
@@ -329,7 +416,7 @@ impl Runner {
         command.env("TOXI_MIGRATION_EXT", &self.migrations.extension);
         command.env("TOXI_SEEDS_DIR", absolute(&self.seeds.dir));
         command.env("TOXI_SEED_EXT", &self.seeds.extension);
-        if let Ok(url) = crate::commands::sql_script::load_database_url() {
+        if let Some(url) = tool_url() {
             command.env("TOXI_DATABASE_URL", &url);
             command.env("DATABASE_URL", &url);
         }
@@ -347,6 +434,13 @@ fn section<T: Default + for<'de> Deserialize<'de>>(
             .map_err(|e| format!("[{name}] in toxi.toml: {e}").into()),
         None => Ok(T::default()),
     }
+}
+
+/// The url for a tool. A relative SQLite path is made absolute, since a
+/// tool may run from another directory (sea-orm's runs inside its crate).
+fn tool_url() -> Option<String> {
+    let url = crate::commands::sql_script::load_database_url().ok()?;
+    Some(tools::absolute_sqlite(&url, &std::env::current_dir().ok()?))
 }
 
 fn dir_or(value: Option<String>, fallback: &str) -> String {
