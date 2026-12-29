@@ -76,9 +76,9 @@ pub(super) fn resolve_binary_path(project_root: &Path, options: &RunOptions) -> 
     (bin_name, binary_path)
 }
 
-/// Read [package] name from Cargo.toml text.
+/// Read `[package]` name from Cargo.toml text.
 ///
-/// Only the [package] section counts. Workspace manifests have other name
+/// Only the `[package]` section counts. Workspace manifests have other name
 /// keys that would resolve to the wrong binary.
 pub(super) fn package_name_from_manifest(content: &str) -> Option<String> {
     let mut in_package = false;
