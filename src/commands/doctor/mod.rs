@@ -321,7 +321,11 @@ pub fn run_doctor() -> Result<(), Box<dyn std::error::Error>> {
         let declared = match &runner {
             Ok(runner) => {
                 check_runner(&mut report, runner);
-                count_files(&mut report, root, "migrations", &runner.migrations);
+                match runner.tool {
+                    // its own layout: directories for diesel, a crate for sea-orm
+                    Some(t) => report.ok("migrations", format!("{}, kept by {}", runner.migrations.dir.display(), t.name())),
+                    None => count_files(&mut report, root, "migrations", &runner.migrations),
+                }
                 count_files(&mut report, root, "seeds", &runner.seeds);
                 runner.any_declared()
             }
