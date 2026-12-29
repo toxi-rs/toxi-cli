@@ -26,7 +26,7 @@ you save a file.
 
 | Command | What it does |
 |---|---|
-| `toxi new <name>` | Scaffold a project. `--type api\|fullstack\|microservice\|serverless\|bare` |
+| `toxi new <name>` | Scaffold a project. `--type api\|fullstack\|microservice\|serverless\|bare`, and `--serverless vercel` to run it as a Vercel Function |
 | `toxi dev` | Build, run, watch, rebuild, restart |
 | `toxi serve` | Build and run once, in release mode by default |
 | `toxi build` | `cargo build`, with an option to copy the binaries out |
@@ -39,7 +39,7 @@ you save a file.
 | `toxi tinker` | A REPL that compiles each snippet against your crate |
 | `toxi run <file.rs>` | Run one Rust file as a script |
 | `toxi profile <url>` | A quick load test |
-| `toxi deploy --target aws-lambda\|docker` | Write deployment files |
+| `toxi deploy --target aws-lambda\|docker\|vercel` | Write deployment files |
 | `toxi pm2 [start\|stop\|restart\|list\|info\|monitor]` | Keep a built binary running in the background |
 | `toxi version` | Print the installed version |
 
