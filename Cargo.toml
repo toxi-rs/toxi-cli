@@ -33,7 +33,8 @@ path = "src/main.rs"
 clap = { version = "4.5.31", features = ["derive"] }
 toxi-db = { version = "4" }
 toxi-config = { version = "4" }
-toxi-queue = { version = "4" }
+# `toxi queue` talks to either persistent backend
+toxi-queue = { version = "4", features = ["postgres", "redis"] }
 tokio = { version = "1.42.0", features = ["full"] }
 chrono = "0.4.42"
 dialoguer = "0.11.0"
