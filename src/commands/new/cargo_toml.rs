@@ -1,15 +1,11 @@
 //! Cargo.toml for the generated project.
 
 use super::ProjectType;
+use crate::commands::TOXI_VERSION;
 use std::fs;
 use std::path::Path;
 
 pub(super) fn create_cargo_toml(path: &Path, name: &str, p_type: ProjectType) -> std::io::Result<()> {
-    // A caret requirement, so a generated project picks up whatever 4.x is
-    // published. Pinning an exact version here means the template breaks the
-    // moment the CLI is ahead of crates.io, which it usually is.
-    // Keep this on the CLI's own major.
-    const TOXI_VERSION: &str = "4";
     let (features_comment, features_list, extra_deps) = match p_type {
         ProjectType::Fullstack => (
             "full, everything included",
@@ -53,11 +49,12 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 # with no conversion.
 #
 # toxi-db is available too, if you want it:
-#   toxi = { version = "4", default-features = false, features = ["database"] }
+#   toxi = { version = "TOXI_VERSION", default-features = false, features = ["database"] }
 "#
     } else {
         ""
     };
+    let byo_note = byo_note.replace("TOXI_VERSION", TOXI_VERSION);
 
     // A function sandbox runs one invocation at a time, so the multi-thread
     // runtime and the signal handlers are weight with nothing to carry.

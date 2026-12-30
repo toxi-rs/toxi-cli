@@ -1,3 +1,7 @@
+/// The toxi requirement every generated manifest pins. A caret on the
+/// CLI's own major, so a project picks up any 4.x without a new CLI.
+pub const TOXI_VERSION: &str = "4";
+
 pub mod build;
 pub mod db_runner;
 pub mod deploy;

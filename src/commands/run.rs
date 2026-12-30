@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::output;
+use super::{output, TOXI_VERSION};
 
 /// Find the project root by searching for `Cargo.toml`
 fn find_project_root() -> Option<PathBuf> {
@@ -146,37 +146,29 @@ fn run_standalone(
     extra_deps: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut deps: Vec<(String, String)> = vec![
-        ("toxi".into(), format!("\"{}\"", env!("CARGO_PKG_VERSION"))),
+        ("toxi".into(), format!("\"{TOXI_VERSION}\"")),
         ("tokio".into(), "{ version = \"1\", features = [\"full\"] }".into()),
         // Direct sub-crate deps so `use toxi_auth::*` style imports work.
-        ("toxi-core".into(),       "\"*\"".into()),
-        ("toxi-middleware".into(), "\"*\"".into()),
-        ("toxi-config".into(),     "\"*\"".into()),
-        ("toxi-db".into(),         "\"*\"".into()),
-        ("toxi-auth".into(),       "\"*\"".into()),
-        ("toxi-queue".into(),      "\"*\"".into()),
-        ("toxi-cache".into(),      "\"*\"".into()),
-        ("toxi-realtime".into(),   "\"*\"".into()),
-        ("toxi-template".into(),   "\"*\"".into()),
-        ("toxi-mail".into(),       "\"*\"".into()),
-        ("toxi-storage".into(),    "\"*\"".into()),
-        ("toxi-security".into(),   "\"*\"".into()),
-        ("toxi-macros".into(),     "\"*\"".into()),
-        ("toxi-utils".into(),      "\"*\"".into()),
-        ("toxi-openapi".into(),    "\"*\"".into()),
-        ("toxi-graphql".into(),    "\"*\"".into()),
-        ("toxi-plugin".into(),     "\"*\"".into()),
+        ("toxi-core".into(),       format!("\"{TOXI_VERSION}\"")),
+        ("toxi-middleware".into(), format!("\"{TOXI_VERSION}\"")),
+        ("toxi-config".into(),     format!("\"{TOXI_VERSION}\"")),
+        ("toxi-db".into(),         format!("\"{TOXI_VERSION}\"")),
+        ("toxi-auth".into(),       format!("\"{TOXI_VERSION}\"")),
+        ("toxi-queue".into(),      format!("\"{TOXI_VERSION}\"")),
+        ("toxi-cache".into(),      format!("\"{TOXI_VERSION}\"")),
+        ("toxi-realtime".into(),   format!("\"{TOXI_VERSION}\"")),
+        ("toxi-template".into(),   format!("\"{TOXI_VERSION}\"")),
+        ("toxi-mail".into(),       format!("\"{TOXI_VERSION}\"")),
+        ("toxi-storage".into(),    format!("\"{TOXI_VERSION}\"")),
+        ("toxi-security".into(),   format!("\"{TOXI_VERSION}\"")),
+        ("toxi-macros".into(),     format!("\"{TOXI_VERSION}\"")),
+        ("toxi-utils".into(),      format!("\"{TOXI_VERSION}\"")),
+        ("toxi-openapi".into(),    format!("\"{TOXI_VERSION}\"")),
+        ("toxi-graphql".into(),    format!("\"{TOXI_VERSION}\"")),
+        ("toxi-plugin".into(),     format!("\"{TOXI_VERSION}\"")),
         ("serde".into(),              "{ version = \"1\", features = [\"derive\"] }".into()),
         ("serde_json".into(),         "\"1\"".into()),
     ];
-
-    // Before --deps can add to the list: only these are patched, since a
-    // crate the user named is not ours to point at a repository.
-    let toxi_crates: Vec<String> = deps
-        .iter()
-        .map(|(name, _)| name.clone())
-        .filter(|name| name == "toxi" || name.starts_with("toxi-"))
-        .collect();
 
     // Parse extra dependencies
     if let Some(extra) = extra_deps {
@@ -215,14 +207,17 @@ name = "toxi-script"
 version = "0.1.0"
 edition = "2021"
 
+# Every toxi crate is listed so a script can use any of them.
+[lints.cargo]
+unused_dependencies = "allow"
+
 [dependencies]
 {}
-{}"#,
+"#,
         deps.iter()
             .map(|(name, version)| format!("{} = {}", name, version))
             .collect::<Vec<_>>()
             .join("\n"),
-        patch_section(&toxi_crates)
     );
 
     // Only write Cargo.toml if it changed (avoids cargo re-resolving deps).
@@ -255,23 +250,6 @@ edition = "2021"
 
     output::success("Completed successfully");
     Ok(())
-}
-
-/// Point every toxi crate at its repository.
-///
-/// The 4 series is not on crates.io, so a plain version requirement does
-/// not resolve and the script never gets as far as compiling. Delete this
-/// once 4.0.0 is published and the versions above will resolve on their
-/// own. The same patch is in `.github/workflows/ci.yml` and in the
-/// scaffold tests, for the same reason.
-fn patch_section(names: &[String]) -> String {
-    let mut out = String::from("\n[patch.crates-io]\n");
-    for name in names {
-        out.push_str(&format!(
-            "{name} = {{ git = \"https://github.com/toxi-rs/{name}.git\", branch = \"main\" }}\n"
-        ));
-    }
-    out
 }
 
 /// Get the cache base directory for standalone script builds.
