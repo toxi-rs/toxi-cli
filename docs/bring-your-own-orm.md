@@ -25,7 +25,22 @@ the ORM's own tool. Every project starts on SQLite and says in its
 | `none` | the bare layout, nothing wired in |
 
 `--orm diesel`, `seaorm`, `sqlx` and `none` go with `--type bare` or no
-`--type`. The other project types are built around toxi-db.
+`--type`. The other project types are built around toxi-db. Each one
+answers `GET /health` next to the widget routes.
+
+From there, `toxi generate model` writes models in the same ORM, with the
+migration for the table:
+
+```bash
+toxi generate model Post title:string views:integer published:bool
+toxi migrate run
+```
+
+Diesel gets a model in `src/models/`, a `diesel::table!` in `src/schema.rs`
+and an `up.sql`/`down.sql` pair. SeaORM gets an entity in `src/entities/`
+and a migration registered in `migration/src/lib.rs`. sqlx gets a
+`FromRow` struct with `all`, `find` and `delete`, and a reversible
+migration.
 
 ## Or start from nothing
 
@@ -196,7 +211,7 @@ Most of the CLI does not care what your data layer is. These do:
 
 | Command | What it assumes |
 |---|---|
-| `toxi generate model` | writes `#[derive(Model, sqlx::FromRow)]` over `toxi::db`, so the file will not compile without the `database` feature |
+| `toxi generate model` | writes a toxi-db, Diesel, SeaORM or sqlx model, whichever the project uses. With none of them it says so and writes nothing |
 | `toxi migrate run\|revert\|status` | runs plain `.sql` files with its own built-in runner and keeps a `_migrations` table, unless `[migrations]` names a tool or a command, or `Cargo.toml` names a known ORM |
 | `toxi make-migrations` | scans `src/models` for `#[derive(Model)]` and diffs against the live schema. This one has no other mode |
 | `toxi seed run` | runs the `.sql` files in `seeds/` itself, on SQLite, Postgres or MySQL, unless `[seeds] run` names a command |

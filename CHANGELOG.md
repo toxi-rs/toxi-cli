@@ -6,10 +6,17 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ---
 
-## 4.0.0 - 2026-12-18
+## 4.0.0 - 2026-12-30
+
+One CLI for any data layer: `toxi new --orm`, `toxi generate model` and `toxi migrate` work with toxi-db, Diesel, SeaORM or sqlx.
 
 ### Added
 
+- `toxi generate model` speaks the project's ORM. With Diesel it writes a `Queryable`/`Insertable` model, adds the `diesel::table!` to `src/schema.rs` and writes the `up.sql`/`down.sql` migration. With SeaORM it writes an entity under `src/entities/` and a migration registered in the `migration` crate. With sqlx it writes a `FromRow` struct with a few queries and the `.up.sql`/`.down.sql` pair. In toxi-db projects it also writes the migration that creates the table, and adds `sqlx` to `Cargo.toml` for the `FromRow` derive. A project with no data layer gets a message saying so.
+- `toxi new --features openapi,cache-redis,...` turns those toxi features on in the generated `Cargo.toml`. Every facade feature is accepted, and an unknown name is refused with the list.
+- `optional_` works in front of every field type in `toxi generate model`, so `optional_float` and `optional_text` work too.
+- `toxi deploy --target vercel` also turns on the `serverless` feature and updates a scaffolded `main`, the same as `toxi new --serverless vercel`.
+- Projects made with `--orm diesel`, `seaorm` or `sqlx` answer `GET /health`.
 - `toxi migrate` delegates to diesel_cli, SeaORM's migration crate, sqlx-cli or refinery. Set `[migrations] tool`, or the CLI reads it from `Cargo.toml`. `run`, `revert`, `status` and `toxi generate migration` all go to the tool, and a missing tool is reported with its install command.
 - `[migrations] new` for a custom command behind `toxi generate migration`, with `{name}` filled in.
 - `toxi new --orm diesel|seaorm|sqlx|toxi-db|none`, which scaffolds a working CRUD project on that data layer with its migrations set up.
@@ -22,9 +29,13 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Fixed
 
+- `toxi generate controller` writes handlers that compile against toxi 4: extractors in, `Response` out.
+- `toxi generate` adds its `mod` lines at the top of `src/main.rs`, never inside a function body.
+- `toxi deploy --target docker` copies `toxi.toml`, `templates/`, `public/`, `content/` and `migrations/` into the image when the project has them, so a fullstack app finds its pages.
+- `toxi deploy` writes `Dockerfile.dockerignore` next to the Dockerfile, which is where Docker looks for it, so `target/` stays out of the build context. `deploy-aws.sh` and `docker-compose.yml` point at the `--output` directory instead of always `deploy/`.
 - `toxi queue work`, `list`, `dlq` and `clear` use the queue configured in `[queue]` (Redis or Postgres). Without one, they say it is unconfigured and exit 1.
 - `toxi build --out-dir <dir>` copies the built binaries and libraries into the directory on stable Rust.
-- `toxi run <file.rs>` resolves the toxi crates and prints its real version.
+- `toxi run <file.rs>` resolves the toxi crates from crates.io and prints its real version.
 - `toxi new` without `--type` and without a terminal exits with a message listing the `--type` values instead of failing on the menu.
 - `toxi deploy --target aws-lambda` writes a Dockerfile that uses the project's binary name and puts the bootstrap where the Lambda base image expects it.
 - `toxi dev` passes `TOXI_ENV=development` to the app unless `--env` is given, since toxi 4 treats an unset environment as production. `toxi serve` sets `TOXI_ENV` only when `--env` is given, so without it the app keeps whatever the host set, and unset means production.
@@ -32,7 +43,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 ### Changed
 
-- `toxi new` generates projects that depend on toxi 4. Existing 3.x projects are not touched; see the toxi 4.0.0 upgrade notes to move them.
+- `toxi new` generates projects that depend on `toxi = "4"` from crates.io. Existing 3.x projects are not touched; see the toxi 4.0.0 upgrade notes to move them.
 - Built on the 4 series of toxi-db, toxi-config and toxi-queue.
 - The minimum supported Rust version is now 1.89.
 - Dropped dependencies the CLI did not use, including `hyper` and several toxi crates, so installing it compiles less.

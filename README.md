@@ -26,7 +26,7 @@ you save a file.
 
 | Command | What it does |
 |---|---|
-| `toxi new <name>` | Scaffold a project. `--type api\|fullstack\|microservice\|serverless\|bare`, and `--serverless vercel` to run it as a Vercel Function |
+| `toxi new <name>` | Scaffold a project. `--type api\|fullstack\|microservice\|serverless\|bare`, `--orm diesel\|seaorm\|sqlx\|toxi-db\|none`, `--features openapi,cache-redis,...`, and `--serverless vercel` to run it as a Vercel Function |
 | `toxi dev` | Build, run, watch, rebuild, restart |
 | `toxi serve` | Build and run once, in release mode by default |
 | `toxi build` | `cargo build`, with an option to copy the binaries out |
@@ -57,8 +57,9 @@ toxi doctor
 ```
 
 `toxi generate` writes under `src/`, adds the `mod` lines for you, and
-never overwrites an existing file. Migrations and seeders go to
-`migrations/` and `seeds/` as timestamped `.sql` files.
+never overwrites an existing file. `generate model` writes the model in
+your ORM's terms (toxi-db, Diesel, SeaORM or sqlx) with the migration for
+its table. Migrations and seeders go where the project's tool keeps them.
 
 ### Build a release binary
 
@@ -90,8 +91,9 @@ async fn widgets(State(db): State<Db>) -> AnyResult<Response> {
 }
 ```
 
-`toxi generate model` writes `toxi-db` models, so skip it if you brought
-your own. Every other command still works, and a `[migrations]` table in
+`toxi new --orm diesel|seaorm|sqlx` starts you on one of those instead, and
+`toxi generate model` then writes that ORM's model and migration. Every
+command works with any data layer, and a `[migrations]` table in
 `toxi.toml` points `toxi migrate` and `toxi seed` at your own tool, such as
 `sqlx migrate`, `diesel migration` or `cqlsh`.
 
