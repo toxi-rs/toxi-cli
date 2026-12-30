@@ -25,7 +25,14 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
+/// Generated projects resolve toxi from crates.io. For working on the
+/// framework and the CLI together, `TOXI_CLI_PATCH=path` points them at the
+/// sibling checkouts and `TOXI_CLI_PATCH=git` at each repo's main.
 fn patch_section() -> String {
+    let mode = std::env::var("TOXI_CLI_PATCH").unwrap_or_default();
+    if mode != "path" && mode != "git" {
+        return String::new();
+    }
     let root = workspace_root();
     // package name, then the directory it lives in. The facade is the one
     // place those differ: the package is toxi, the directory is toxi-facade.
@@ -52,10 +59,7 @@ fn patch_section() -> String {
     ];
     let mut section = String::from("\n[patch.crates-io]\n");
     for (krate, dir) in &crates {
-        // A split-repo checkout has no sibling directories. The 4 series
-        // is unpublished, so falling through to crates.io leaves the
-        // generated project unresolvable; point it at the repo instead.
-        let entry = if root.join(dir).join("Cargo.toml").exists() {
+        let entry = if mode == "path" {
             format!("{krate} = {{ path = \"{}\" }}\n", root.join(dir).display())
         } else {
             format!(
@@ -107,13 +111,16 @@ fn run_test_on(p_type: ProjectType, serverless: Option<&str>) {
         assert!(main.contains("serverless::vercel::serve"), "{main}");
     }
 
+    let has_db = matches!(p_type, ProjectType::Api | ProjectType::Fullstack | ProjectType::Microservice);
+    run_generators(&dir.path().join(name), has_db);
+
     let cargo_path = dir.path().join(name).join("Cargo.toml");
     let mut content = std::fs::read_to_string(&cargo_path).expect("read Cargo.toml");
     content.push_str(&patch_section());
     std::fs::write(&cargo_path, content).expect("write patched Cargo.toml");
 
     let output = std::process::Command::new("cargo")
-        .args(["check"])
+        .args(["check", "--tests"])
         .current_dir(dir.path().join(name))
         .output()
         .expect("cargo check");
@@ -125,6 +132,24 @@ fn run_test_on(p_type: ProjectType, serverless: Option<&str>) {
         output.status.success(),
         "cargo check failed for {p_type:?}\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
+}
+
+/// Every `toxi generate` kind, run inside the project, so the check below
+/// compiles their output too. Without a data layer, model has to refuse.
+fn run_generators(root: &std::path::Path, model_expected: bool) {
+    use crate::commands::make::*;
+    std::env::set_current_dir(root).expect("chdir into project");
+    let fields: Vec<String> = vec!["title:string".into(), "views:optional_integer".into()];
+    let model = make_model("BlogPost", &fields);
+    assert_eq!(model.is_ok(), model_expected, "generate model: {model:?}");
+    make_route("posts").expect("route");
+    make_controller("Posts").expect("controller");
+    make_middleware("Audit").expect("middleware");
+    make_service("Billing").expect("service");
+    make_validator("CreatePost").expect("validator");
+    make_job("SendDigest").expect("job");
+    make_policy("Post").expect("policy");
+    make_event("PostPublished").expect("event");
 }
 
 #[test]
@@ -175,6 +200,8 @@ fn run_orm_test(orm: &str) {
     let root = dir.path().join(&name);
     let toml = std::fs::read_to_string(root.join("toxi.toml")).unwrap();
     assert!(toml.contains("[migrations]") && toml.contains("tool = "), "{toml}");
+
+    run_generators(&root, true);
 
     let cargo_path = root.join("Cargo.toml");
     let mut content = std::fs::read_to_string(&cargo_path).unwrap();
@@ -227,4 +254,23 @@ fn orm_flags_that_do_not_fit_together_are_refused() {
         .to_string();
     assert!(err.contains("api"), "{err}");
     assert!(create_project_with_orm("c", None, None, &[], None, Some("mongo")).is_err());
+}
+
+#[test]
+fn features_are_checked_and_turned_on() {
+    let _guard = CWD_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let _cwd = Cwd(std::env::current_dir().expect("current_dir"));
+    std::env::set_current_dir(dir.path()).expect("chdir");
+    let err = create_project_with_orm("a", Some("api".into()), None, &["redis".into()], None, None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("cache-redis"), "{err}");
+    assert!(!dir.path().join("a").exists(), "a refused flag leaves nothing behind");
+    let wanted = ["openapi".to_string(), "cache-redis".to_string()];
+    create_project_with_orm("b", Some("api".into()), None, &wanted, None, None).unwrap();
+    let manifest = std::fs::read_to_string(dir.path().join("b/Cargo.toml")).unwrap();
+    let toxi = manifest.lines().find(|l| l.starts_with("toxi = {")).unwrap();
+    assert!(toxi.contains("\"openapi\"") && toxi.contains("\"cache-redis\""), "{toxi}");
+    assert!(toxi.contains("version = \"4\""), "{toxi}");
 }

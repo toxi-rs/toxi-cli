@@ -56,16 +56,26 @@ pub(crate) fn write_files(path: &Path) -> std::io::Result<Vec<String>> {
 
 /// Add the `serverless` feature to the `toxi` dependency line.
 pub(crate) fn enable_feature(manifest: &str) -> Option<String> {
+    add_toxi_feature(manifest, "serverless")
+}
+
+/// Add one feature to the `toxi = { ... }` line. `None` when there is no
+/// such line or the feature is already on.
+pub(crate) fn add_toxi_feature(manifest: &str, feature: &str) -> Option<String> {
+    let quoted = format!("\"{feature}\"");
     let mut out = String::with_capacity(manifest.len() + 16);
     let mut done = false;
     for line in manifest.lines() {
         let trimmed = line.trim_start();
-        if !done && trimmed.starts_with("toxi = {") && !line.contains("\"serverless\"") {
+        if !done && trimmed.starts_with("toxi = {") {
+            if line.contains(&quoted) {
+                return None;
+            }
             let changed = if let Some(at) = line.find("features = [") {
                 let at = at + "features = [".len();
-                format!("{}\"serverless\", {}", &line[..at], &line[at..])
+                format!("{}{quoted}, {}", &line[..at], &line[at..])
             } else {
-                line.replacen(" }", ", features = [\"serverless\"] }", 1)
+                line.replacen(" }", &format!(", features = [{quoted}] }}"), 1)
             };
             out.push_str(&changed);
             done = true;
@@ -158,5 +168,13 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&vercel_json(&include_files(&dir))).unwrap();
         assert_eq!(json["functions"]["src/main.rs"]["includeFiles"], "{toxi.toml,templates/**}");
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn any_feature_can_be_added_once() {
+        let m = "toxi = { version = \"4\", default-features = false, features = [\"database\"] }\n";
+        let out = add_toxi_feature(m, "openapi").unwrap();
+        assert!(out.contains("features = [\"openapi\", \"database\"]"), "{out}");
+        assert!(add_toxi_feature(&out, "openapi").is_none());
     }
 }

@@ -48,7 +48,7 @@ pub enum Commands {
         /// minimal = api, byo = bare
         #[arg(long)]
         template: Option<String>,
-        /// Comma-separated feature list accepted for compatibility with published docs
+        /// Comma-separated toxi features to turn on, such as openapi,cache-redis
         #[arg(long, value_delimiter = ',')]
         features: Vec<String>,
         /// Make the project ready to run as a function on this platform:

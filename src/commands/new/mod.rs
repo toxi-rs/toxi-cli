@@ -65,6 +65,15 @@ pub const PROJECT_TYPES: &[&str] = &[
     "fullstack", "web", "api", "minimal", "microservice", "serverless", "bare", "byo",
 ];
 
+/// Every feature the toxi 4 facade has, which is what `--features` takes.
+pub const FEATURES: &[&str] = &[
+    "full", "minimal", "database", "sqlx-full", "auth", "auth-oauth2", "auth-redis", "queue",
+    "queue-postgres", "queue-redis", "cache", "cache-redis", "realtime", "templates", "mail",
+    "storage", "storage-s3", "security", "security-sanitize", "utils", "graphql", "plugin",
+    "openapi", "tower-http-full", "multipart", "ws", "client", "grpc", "lambda", "serverless",
+    "idle-exit", "http3", "webtransport", "acme", "tls-ring", "tls-aws-lc",
+];
+
 /// What to say when there is no terminal and no `--type`.
 pub const NO_TERMINAL: &str = "\
 No project type given and stdin is not a terminal, so there is nobody to ask.
@@ -116,6 +125,11 @@ pub fn create_project_with_orm(
                 .into())
             }
         }
+    }
+    let requested_features: Vec<String> =
+        requested_features.iter().map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).collect();
+    if let Some(bad) = requested_features.iter().find(|f| !FEATURES.contains(&f.as_str())) {
+        return Err(format!("Unknown toxi feature `{bad}`. Options: {}", FEATURES.join(", ")).into());
     }
     let template = if orm.is_some() { None } else { template };
     println!(
@@ -281,11 +295,15 @@ Cargo.lock
     }
 
     if !requested_features.is_empty() {
-        println!(
-            "{} {}",
-            "Requested feature flags recorded but not scaffolded automatically:".yellow(),
-            requested_features.join(", ")
-        );
+        let manifest = project_path.join("Cargo.toml");
+        let mut text = fs::read_to_string(&manifest)?;
+        for feature in &requested_features {
+            if let Some(changed) = crate::commands::vercel::add_toxi_feature(&text, feature) {
+                text = changed;
+            }
+        }
+        fs::write(&manifest, text)?;
+        println!("{} {}", "toxi features turned on:".cyan(), requested_features.join(", "));
     }
 
     println!("\n{}", "Project created successfully!".green().bold());
