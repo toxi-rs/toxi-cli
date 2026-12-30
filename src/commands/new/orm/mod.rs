@@ -7,6 +7,8 @@ mod diesel;
 mod seaorm;
 mod sqlx;
 
+// SeaOrm is the project's name, not a stutter.
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Orm {
     Diesel,

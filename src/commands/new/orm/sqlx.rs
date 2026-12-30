@@ -117,6 +117,10 @@ async fn remove(mut conn: Conn, Path(id): Path<i64>) -> Result<Response, AppErro
     Ok(Response::no_content())
 }
 
+async fn health() -> Response {
+    Response::json_val(json!({"status": "ok"}))
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let config = Config::load().map_err(Error::internal)?;
@@ -128,6 +132,7 @@ async fn main() -> Result<()> {
     let mut app = Application::new(config);
     let r = app.router_mut();
     r.with_state(pool);
+    r.get("/health", health);
     r.get("/widgets", list);
     r.post("/widgets", create);
     r.post("/widgets/batch", create_many);
