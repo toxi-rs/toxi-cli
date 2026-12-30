@@ -11,6 +11,11 @@ pub fn generate_artifacts(target: &str, output_dir: &str) -> Result<(), Box<dyn 
     }
     let name = package_name();
 
+    // The legacy builder only reads `.dockerignore` at the context root, so
+    // one goes there too when the project has none.
+    if matches!(target, "aws-lambda" | "docker") && !Path::new(".dockerignore").exists() {
+        fs::write(".dockerignore", ignore_list(out))?;
+    }
     match target {
         "aws-lambda" => generate_aws_lambda(out, &name),
         "docker" => generate_docker(out, &name),
@@ -70,10 +75,7 @@ CMD ["handler"]
     fs::write(out.join("Dockerfile"), dockerfile)?;
     output::info(&format!("  Wrote {}", out.join("Dockerfile").display()));
 
-    fs::write(
-        out.join(".dockerignore"),
-        "target\n.git\n.env\ndeploy\n",
-    )?;
+    write_dockerignore(out)?;
 
     let build_script = format!(
         r#"#!/usr/bin/env bash
@@ -85,7 +87,7 @@ FUNCTION_NAME="${{1:-{name}}}"
 REPO_URI="${{ACCOUNT_ID}}.dkr.ecr.${{REGION}}.amazonaws.com/${{FUNCTION_NAME}}"
 
 echo "Building Lambda image..."
-docker build --platform linux/amd64 -f deploy/Dockerfile -t "${{FUNCTION_NAME}}:latest" .
+docker build --platform linux/amd64 -f {dir}/Dockerfile -t "${{FUNCTION_NAME}}:latest" .
 
 echo "Checking the image answers an invocation..."
 docker rm -f toxi-deploy-check >/dev/null 2>&1 || true
@@ -117,7 +119,8 @@ aws lambda update-function-code \
   --region "$REGION"
 
 echo "Deployment complete."
-"#
+"#,
+        dir = out.display()
     );
     fs::write(out.join("deploy-aws.sh"), build_script)?;
     #[cfg(unix)]
@@ -129,7 +132,7 @@ echo "Deployment complete."
 
     let tf_content = format!(
         r#"# Terraform for the {name} Lambda function.
-# Push the image first: deploy/deploy-aws.sh
+# Push the image first: {dir}/deploy-aws.sh
 
 variable "aws_account_id" {{ type = string }}
 variable "aws_region" {{ type = string, default = "us-east-1" }}
@@ -167,12 +170,13 @@ resource "aws_iam_role_policy_attachment" "basic_exec" {{
   role       = aws_iam_role.lambda_exec.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }}
-"#
+"#,
+        dir = out.display()
     );
     fs::write(out.join("lambda.tf"), tf_content)?;
     output::info(&format!("  Wrote {}", out.join("lambda.tf").display()));
 
-    output::success("AWS Lambda artifacts generated. See deploy/ for the Dockerfile and scripts.");
+    output::success(&format!("AWS Lambda artifacts generated. See {}/ for the Dockerfile and scripts.", out.display()));
     Ok(())
 }
 
@@ -194,29 +198,28 @@ RUN cargo build --profile dist --target x86_64-unknown-linux-musl \
  && cp target/x86_64-unknown-linux-musl/dist/{name} /build/server
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=builder /build/server /server
-ENV SERVER_HOST=0.0.0.0 SERVER_PORT=8080 TOXI_ENV=production
+WORKDIR /app
+COPY --from=builder /build/server /app/server
+{runtime_files}ENV SERVER_HOST=0.0.0.0 SERVER_PORT=8080 TOXI_ENV=production
 EXPOSE 8080
 USER nonroot:nonroot
 # No shell in the image, so SIGTERM reaches the server as pid 1 and the
 # graceful shutdown it installs actually runs.
-ENTRYPOINT ["/server"]
-"#
+ENTRYPOINT ["/app/server"]
+"#,
+        runtime_files = runtime_copies(Path::new("."))
     );
     fs::write(out.join("Dockerfile"), dockerfile)?;
     output::info(&format!("  Wrote {}", out.join("Dockerfile").display()));
 
-    fs::write(
-        out.join(".dockerignore"),
-        "target\n.git\n.env\ndeploy\n",
-    )?;
+    write_dockerignore(out)?;
 
     let compose = format!(
         r#"services:
   {name}:
     build:
       context: ..
-      dockerfile: deploy/Dockerfile
+      dockerfile: {dir}/Dockerfile
     ports:
       - "8080:8080"
     environment:
@@ -230,13 +233,38 @@ ENTRYPOINT ["/server"]
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-"#
+"#,
+        dir = out.display()
     );
     fs::write(out.join("docker-compose.yml"), compose)?;
     output::info(&format!("  Wrote {}", out.join("docker-compose.yml").display()));
 
-    output::success("Docker artifacts generated. See deploy/ for the Dockerfile.");
+    output::success(&format!("Docker artifacts generated. See {}/ for the Dockerfile.", out.display()));
     Ok(())
+}
+
+/// What the server reads from disk at run time: its config, templates and
+/// static files. Only the ones this project has, since COPY of a missing
+/// path fails the build.
+fn runtime_copies(root: &Path) -> String {
+    ["toxi.toml", "templates", "public", "content", "migrations"]
+        .iter()
+        .filter(|p| root.join(p).exists())
+        .map(|p| format!("COPY --from=builder /build/{p} /app/{p}\n"))
+        .collect()
+}
+
+/// BuildKit reads `<Dockerfile>.dockerignore` beside the Dockerfile. A
+/// `.dockerignore` in deploy/ would be ignored, since the context is the
+/// project root, and target/ would be sent to the daemon on every build.
+fn write_dockerignore(out: &Path) -> std::io::Result<()> {
+    fs::write(out.join("Dockerfile.dockerignore"), ignore_list(out))
+}
+
+fn ignore_list(out: &Path) -> String {
+    let own = out.display().to_string();
+    let own = own.trim_start_matches("./").trim_end_matches('/');
+    format!("target\n.git\n.env\n*.db\n{own}\n")
 }
 
 /// Vercel reads its config from the project root, so `--output` is not used.
@@ -247,14 +275,30 @@ fn generate_vercel() -> Result<(), Box<dyn std::error::Error>> {
     for path in vercel::write_files(root)? {
         output::info(&format!("  Wrote {path}"));
     }
+    // The same two edits `toxi new --serverless vercel` makes, when the
+    // files still look the way a scaffold left them.
     let main = fs::read_to_string("src/main.rs").unwrap_or_default();
     if !main.contains("serverless::vercel") {
-        output::info("  Next: in src/main.rs, hand the router to toxi::serverless::vercel::serve");
-        output::info("  when toxi::serverless::vercel::in_vercel() is true.");
+        match vercel::patch_main(&main) {
+            Some(changed) => {
+                fs::write("src/main.rs", changed)?;
+                output::info("  Updated src/main.rs to run as a function on Vercel");
+            }
+            None => {
+                output::info("  Next: in src/main.rs, hand the router to toxi::serverless::vercel::serve");
+                output::info("  when toxi::serverless::vercel::in_vercel() is true.");
+            }
+        }
     }
     let manifest = fs::read_to_string("Cargo.toml").unwrap_or_default();
     if !manifest.contains("\"serverless\"") {
-        output::info("  Next: add \"serverless\" to the toxi features in Cargo.toml.");
+        match vercel::enable_feature(&manifest) {
+            Some(changed) => {
+                fs::write("Cargo.toml", changed)?;
+                output::info("  Turned on the serverless feature in Cargo.toml");
+            }
+            None => output::info("  Next: add \"serverless\" to the toxi features in Cargo.toml."),
+        }
     }
     Ok(())
 }
@@ -280,6 +324,10 @@ mod tests {
             "a placeholder path cannot build"
         );
         assert!(dockerfile.contains("/dist/widgets"));
+        let script = fs::read_to_string(dir.join("deploy-aws.sh")).unwrap();
+        assert!(script.contains(&format!("-f {}/Dockerfile", dir.display())), "{script}");
+        let ignore = fs::read_to_string(dir.join("Dockerfile.dockerignore")).unwrap();
+        assert!(ignore.lines().any(|l| l == "target"), "{ignore}");
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -296,8 +344,21 @@ mod tests {
             "the default bind is loopback, which answers nothing outside the container"
         );
         assert!(dockerfile.contains("USER nonroot"), "root in a container is a choice");
+        // run from the crate root, which has no toxi.toml but has src/
+        assert!(!dockerfile.contains("/build/toxi.toml"));
         assert!(!dockerfile.contains("<YOUR_PROJECT>"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_image_carries_the_files_the_server_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("templates")).unwrap();
+        fs::write(dir.path().join("toxi.toml"), "").unwrap();
+        let copies = runtime_copies(dir.path());
+        assert!(copies.contains("COPY --from=builder /build/templates /app/templates"), "{copies}");
+        assert!(copies.contains("/app/toxi.toml"), "{copies}");
+        assert!(!copies.contains("public"), "{copies}");
     }
 
     #[test]
