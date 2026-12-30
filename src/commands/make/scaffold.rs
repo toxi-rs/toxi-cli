@@ -83,10 +83,10 @@ pub(super) fn insert_module_declaration(content: &str, declaration: &str) -> Str
     let mut cursor = 0usize;
 
     for line in content.split_inclusive('\n') {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("use ")
-            || trimmed.starts_with("mod ")
-            || trimmed.starts_with("pub mod ")
+        // Top level only: an indented `use` sits inside a function.
+        if line.starts_with("use ")
+            || line.starts_with("mod ")
+            || line.starts_with("pub mod ")
         {
             insert_at = cursor + line.len();
         }

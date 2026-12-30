@@ -76,26 +76,31 @@ pub(super) fn parse_field_definition(field: &str) -> Result<(String, String), io
         ));
     }
 
-    let rust_type = match raw_type.trim().to_ascii_lowercase().as_str() {
+    let raw = raw_type.trim().to_ascii_lowercase();
+    let (optional, base) = match raw.strip_prefix("optional_") {
+        Some(rest) => (true, rest),
+        None => (false, raw.as_str()),
+    };
+    let base_type = match base {
         "string" | "text" => "String",
         "integer" | "int" | "bigint" => "i64",
         "float" | "double" | "decimal" => "f64",
         "boolean" | "bool" => "bool",
         "uuid" => "String",
-        "json" => "serde_json::Value",
+        // toxi-db reads rows through sqlx's Any driver, which has no JSON
+        // type, so JSON is kept as text.
+        "json" => "String",
         "timestamp" | "datetime" => "i64",
-        "optional_string" => "Option<String>",
-        "optional_integer" => "Option<i64>",
-        "optional_boolean" => "Option<bool>",
-        other => {
+        _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("unsupported field type `{other}`"),
+                format!("unsupported field type `{raw}`"),
             ));
         }
     };
+    let rust_type = if optional { format!("Option<{base_type}>") } else { base_type.to_string() };
 
-    Ok((name.to_string(), rust_type.to_string()))
+    Ok((name.to_string(), rust_type))
 }
 
 pub(super) fn to_snake_case(input: &str) -> String {

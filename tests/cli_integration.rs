@@ -39,7 +39,9 @@ fn new_project_and_make_model_workflow() {
     let content = fs::read_to_string(model_file).expect("read generated model");
     assert!(content.contains("#[model(table = \"user_profiles\")]"));
     assert!(content.contains("pub struct UserProfile"));
-    assert!(content.contains("use toxi::db::{Model, sqlx};"));
+    assert!(content.contains("use toxi::db::Model;"));
+    assert!(fs::read_to_string(project.join("Cargo.toml")).unwrap().contains("sqlx = "));
+    assert!(fs::read_dir(project.join("migrations")).unwrap().count() > 0);
     assert!(fs::read_to_string(project.join("src/models/mod.rs"))
         .expect("read models mod")
         .contains("pub mod user_profile;"));
@@ -230,12 +232,13 @@ fn documented_aliases_work() {
     let migration_path = fs::read_dir(project.join("migrations"))
         .expect("read migrations dir")
         .map(|entry| entry.expect("dir entry").path())
-        .find(|path| path.extension().and_then(|ext| ext.to_str()) == Some("sql"))
+        .find(|path| path.to_string_lossy().contains("create_users_table"))
         .expect("find migration file");
 
+    // generate model already wrote the CREATE TABLE; this one builds on it
     fs::write(
         &migration_path,
-        "-- migrate:up\nCREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);\n\n-- migrate:down\nDROP TABLE users;\n",
+        "-- migrate:up\nCREATE INDEX users_email ON users (email);\n\n-- migrate:down\nDROP INDEX users_email;\n",
     )
     .expect("write migration");
 

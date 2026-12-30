@@ -51,7 +51,7 @@ impl Spec {
 
 mod preflight;
 mod tools;
-pub use tools::{refinery_new, Tool};
+pub use tools::{refinery_new, toxi_db_in_manifest, Tool};
 
 #[derive(Debug, Default, Deserialize)]
 struct MigrationsSection {

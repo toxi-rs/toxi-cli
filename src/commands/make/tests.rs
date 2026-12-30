@@ -77,3 +77,19 @@ fn matches_function_braces() {
     let close = find_matching_brace(source, open).unwrap();
     assert_eq!(&source[close..=close], "}");
 }
+
+#[test]
+fn module_lines_go_at_the_top_level_not_inside_a_function() {
+    let content = "mod schema;\n\nuse a::b;\n\nfn f() {\n    use c::d;\n}\n";
+    let updated = insert_module_declaration(content, "mod models;");
+    assert!(updated.contains("use a::b;\nmod models;\n"), "{updated}");
+}
+
+#[test]
+fn sqlx_is_added_once_for_the_from_row_derive() {
+    use super::generators::add_sqlx_dependency;
+    let manifest = "[package]\nname = \"a\"\n\n[dependencies]\ntoxi = \"4\"\n";
+    let out = add_sqlx_dependency(manifest).unwrap();
+    assert!(out.contains("[dependencies]\nsqlx = { version = \"0.8\""), "{out}");
+    assert!(add_sqlx_dependency(&out).is_none());
+}

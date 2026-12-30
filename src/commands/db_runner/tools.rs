@@ -142,6 +142,12 @@ impl Tool {
     }
 }
 
+/// Whether this Cargo.toml builds toxi-db, directly or through the facade.
+pub fn toxi_db_in_manifest(manifest: &str) -> bool {
+    let Ok(doc) = toml::from_str::<toml::Value>(manifest) else { return false };
+    doc.get("dependencies").and_then(|d| d.as_table()).is_some_and(toxi_db_in_build)
+}
+
 fn toxi_db_in_build(deps: &toml::map::Map<String, toml::Value>) -> bool {
     if deps.contains_key("toxi-db") {
         return true;

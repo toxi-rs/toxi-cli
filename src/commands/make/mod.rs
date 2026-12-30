@@ -2,6 +2,7 @@
 
 mod generators;
 mod naming;
+mod orm_models;
 mod scaffold;
 
 pub use generators::{
