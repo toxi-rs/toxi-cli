@@ -6,6 +6,15 @@ manage migrations, generate code and build for deployment.
 ## Install
 
 ```bash
+curl -fsSL https://rust-toxi.dev/cli.sh | sh
+```
+
+The script installs the latest release. `TOXI_VERSION=4.0.0` pins a
+version and `TOXI_INSTALL_DIR` picks the directory.
+
+Or build it with Cargo:
+
+```bash
 cargo install toxi-cli
 ```
 

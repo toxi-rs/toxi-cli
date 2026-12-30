@@ -1,5 +1,8 @@
 # Every command
 
+Install the CLI with `curl -fsSL https://rust-toxi.dev/cli.sh | sh` (`TOXI_VERSION` pins a
+version, `TOXI_INSTALL_DIR` picks the directory) or `cargo install toxi-cli`.
+
 ```text
 $ toxi --help
 Toxi Framework CLI
