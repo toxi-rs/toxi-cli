@@ -620,7 +620,7 @@ toxi doctor
   ok rustc               rustc 1.100.1 (20ddd0171 2026-11-25)
   ok cargo               cargo 1.100.1 (3acc79c0c 2026-11-05)
   ok linker              mold, builds will use it
-  ok project             /home/ubuntu/doclab/scratch/blog
+  ok project             /home/you/blog
   ok toxi.toml           present
   ok runner              toxi-db, built in
   ok migrations          1 .sql file(s)

@@ -79,7 +79,7 @@ names. That is the part that makes a database nobody anticipated work:
 
 ```toml
 [scylla]
-cqlsh = "docker exec -i toxicass cqlsh"
+cqlsh = "docker exec -i scylla cqlsh"
 keyspace = "rooms"
 ```
 
@@ -135,12 +135,12 @@ extension = "cql"
 run = "./scripts/cql-seed.sh"
 
 [scylla]
-cqlsh = "docker exec -i toxicass cqlsh"
+cqlsh = "docker exec -i scylla cqlsh"
 keyspace = "rooms"
 ```
 
-`cqlsh = "cqlsh"` if it is on your `PATH`. The `docker exec` form above is
-what the lab box needed.
+`cqlsh = "cqlsh"` if it is on your `PATH`. The `docker exec` form runs it inside
+a container named `scylla`.
 
 ### The runner
 
@@ -353,7 +353,7 @@ toxi doctor
   ok rustc           rustc 1.100.1 (20ddd0171 2026-11-25)
   ok cargo           cargo 1.100.1 (3acc79c0c 2026-11-05)
   ok linker          mold, builds will use it
-  ok project         /home/ubuntu/dbrunwork/proofs/rooms
+  ok project         /home/you/rooms
   ok toxi.toml       present
   ok runner          commands named in toxi.toml
   ok migrate run     ./scripts/cql-migrate.sh run
